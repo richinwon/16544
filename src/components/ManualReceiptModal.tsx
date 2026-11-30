@@ -13,6 +13,21 @@ interface ManualReceiptModalProps {
   autoFillCountry?: boolean; // 구매목록에서 진입 시 선택된 여행폴더의 국가명 자동 세팅 여부
 }
 
+const formatNumericInputWithCommas = (val: string): string => {
+  const cleaned = val.replace(/[^0-9.]/g, '');
+  if (!cleaned) return '';
+  const parts = cleaned.split('.');
+  const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (parts.length > 1) {
+    return `${intPart}.${parts.slice(1).join('').slice(0, 2)}`;
+  }
+  return intPart;
+};
+
+const parseNumericFromFormatted = (val: string): number => {
+  return parseFloat(String(val || '').replace(/,/g, '')) || 0;
+};
+
 export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, onClose, onSuccess, autoFillCountry = false }) => {
   const { 
     addReceipt, 
@@ -107,8 +122,23 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
       const finalCity = initialCity || '';
       const finalDate = initialDate || new Date().toISOString().split('T')[0];
 
-      // 구매목록 화면에서 [영수증 추가]를 통해 진입한 경우 선택된 여행 폴더의 국가명 자동 세팅
-      setManualCountry(autoFillCountry ? finalCountry : '');
+      // 1) 영수증촬영 화면 상단의 여행정보(tripCountry)가 입력되어 있는 상태에서 수기등록창을 열거나 AI 인식 실패로 자동 오픈될 때: 입력된 국가명 연동
+      // 2) 구매목록 화면에서 [영수증 추가]를 통해 진입(autoFillCountry)한 경우: 선택된 여행 폴더의 국가명 자동 세팅
+      // 3) 그 외(여행정보에 국가명이 없는 경우): 기존 fallback('') 유지하여 '정확히입력' placeholder 표시
+      const trimmedTripCountry = (tripCountry || '').trim();
+      const hasValidTripCountry =
+        trimmedTripCountry !== '' &&
+        trimmedTripCountry !== '입력' &&
+        trimmedTripCountry !== '정확히입력' &&
+        trimmedTripCountry !== '국가명:국가입력';
+
+      if (hasValidTripCountry) {
+        setManualCountry(trimmedTripCountry);
+      } else if (autoFillCountry) {
+        setManualCountry(finalCountry);
+      } else {
+        setManualCountry('');
+      }
       setManualCity(finalCity);
       setManualDate(finalDate);
 
@@ -183,13 +213,13 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
       showToast('결제 통화를 선택해 주세요!');
       return;
     }
-    if (!manualPriceLocal || parseFloat(manualPriceLocal) <= 0) {
+    const price = parseNumericFromFormatted(manualPriceLocal);
+    if (!manualPriceLocal || price <= 0) {
       showToast('결제 금액을 올바르게 입력해 주세요!');
       return;
     }
 
-    const price = parseFloat(manualPriceLocal) || 0;
-    const tax = isTaxExcludedCategory ? 0 : (parseFloat(manualTaxLocal) || 0);
+    const tax = isTaxExcludedCategory ? 0 : parseNumericFromFormatted(manualTaxLocal);
     const priceUSD = convertCurrencyToUSD(price, manualCurrency);
 
     // 영수증 저장 직후 전역 여행지 설정 입력값은 깨끗하게 초기화
@@ -436,12 +466,14 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
                   </label>
                   <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                     <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={manualQuantity}
-                      onChange={(e) => setManualQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
+                      type="text"
+                      inputMode="numeric"
+                      value={manualQuantity.toLocaleString()}
+                      onChange={(e) => {
+                        const raw = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10);
+                        setManualQuantity(Math.max(1, raw || 1));
+                      }}
+                      className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none min-w-0"
                     />
                     <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold ml-1 shrink-0">
                       병
@@ -456,12 +488,14 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
                   </label>
                   <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                     <input
-                      type="number"
-                      min="1"
-                      step="any"
-                      value={manualPerfumeMl}
-                      onChange={(e) => setManualPerfumeMl(Math.max(1, parseInt(e.target.value) || 0))}
-                      className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
+                      type="text"
+                      inputMode="numeric"
+                      value={manualPerfumeMl ? manualPerfumeMl.toLocaleString() : ''}
+                      onChange={(e) => {
+                        const raw = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10);
+                        setManualPerfumeMl(Math.max(0, raw || 0));
+                      }}
+                      className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none min-w-0"
                     />
                     <span className="text-[11px] text-blue-600 dark:text-blue-400 font-bold ml-0.5 shrink-0">
                       ml
@@ -484,12 +518,14 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
                     <Minus className="w-3 h-3" />
                   </button>
                   <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={manualQuantity}
-                    onChange={(e) => setManualQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
+                    type="text"
+                    inputMode="numeric"
+                    value={manualQuantity.toLocaleString()}
+                    onChange={(e) => {
+                      const raw = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10);
+                      setManualQuantity(Math.max(1, raw || 1));
+                    }}
+                    className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none min-w-0"
                   />
                   <button
                     type="button"
@@ -560,11 +596,11 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
                 결제 금액 *
               </label>
               <input
-                type="number"
-                step="any"
+                type="text"
+                inputMode="decimal"
                 placeholder="0"
                 value={manualPriceLocal}
-                onChange={(e) => setManualPriceLocal(e.target.value)}
+                onChange={(e) => setManualPriceLocal(formatNumericInputWithCommas(e.target.value))}
                 className="w-full px-3 py-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
               />
             </div>
@@ -576,11 +612,11 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
               현지 세금(VAT) { isTaxExcludedCategory && <span className="text-rose-500 font-normal">(세금 입력 제외 대상)</span> }
             </label>
             <input
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               placeholder={isTaxExcludedCategory ? "세금 제외 대상 (0원 처리)" : "0 (사후 환급용)"}
               value={isTaxExcludedCategory ? '' : manualTaxLocal}
-              onChange={(e) => setManualTaxLocal(e.target.value)}
+              onChange={(e) => setManualTaxLocal(formatNumericInputWithCommas(e.target.value))}
               disabled={isTaxExcludedCategory}
               className={`w-full px-3 py-2 rounded-xl border text-xs ${
                 isTaxExcludedCategory

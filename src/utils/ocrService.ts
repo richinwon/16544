@@ -137,7 +137,7 @@ async function prepareImageForGemini(imageSrc: string): Promise<{ mimeType: stri
             return;
           }
 
-          const MAX_DIM = 1600;
+          const MAX_DIM = 1920;
           if (width > MAX_DIM || height > MAX_DIM) {
             if (width > height) {
               height = Math.round((height * MAX_DIM) / width);
@@ -157,7 +157,7 @@ async function prepareImageForGemini(imageSrc: string): Promise<{ mimeType: stri
             return;
           }
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const optimizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          const optimizedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
           resolve(extractRawBase64(optimizedDataUrl));
         } catch {
           resolve(extractRawBase64(imageSrc));

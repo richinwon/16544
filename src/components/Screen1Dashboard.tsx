@@ -218,13 +218,13 @@ export const Screen1Dashboard: React.FC = () => {
           </div>
           <div className="flex gap-1 font-semibold text-[11.5px]">
             <span className={`px-2 py-1 rounded-md text-center shrink-0 whitespace-nowrap ${duty.liquor.isOver ? 'bg-rose-500/30 text-rose-300' : 'bg-white/10 text-white'}`}>
-              주류 {duty.liquor.totalBottles}병
+              주류 {duty.liquor.totalBottles.toLocaleString()}병
             </span>
             <span className={`px-2 py-1 rounded-md text-center shrink-0 whitespace-nowrap ${duty.tobacco.isOver ? 'bg-rose-500/30 text-rose-300' : 'bg-white/10 text-white'}`}>
-              담배 {duty.tobacco.cartons}보루
+              담배 {duty.tobacco.cartons.toLocaleString()}보루
             </span>
             <span className={`px-2 py-1 rounded-md text-center shrink-0 whitespace-nowrap ${duty.perfume.isOver ? 'bg-rose-500/30 text-rose-300' : 'bg-white/10 text-white'}`}>
-              향수 {duty.perfume.totalMl}ml
+              향수 {duty.perfume.totalMl.toLocaleString()}ml
             </span>
           </div>
         </div>
@@ -258,7 +258,7 @@ export const Screen1Dashboard: React.FC = () => {
               <FileText className="w-5 h-5" />
             </div>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 truncate w-full">
-              여행 {new Set(receipts.map(r => r.folderName || r.date).filter(Boolean)).size}건 · {receipts.length}건
+              여행 {new Set(receipts.map(r => r.folderName || r.date).filter(Boolean)).size.toLocaleString()}건 · {receipts.length.toLocaleString()}건
             </span>
             <h4 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mt-0.5 truncate w-full">구매목록 관리</h4>
             <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 leading-snug">구매내역 & 예상 환급액</p>
@@ -345,7 +345,7 @@ export const Screen1Dashboard: React.FC = () => {
               >
                 <div>
                   <p className="text-xs font-bold text-gray-800 dark:text-gray-200">{cleanStoreName(r.storeName) || '영수증 내역'}</p>
-                  <p className="text-[11px] text-gray-400">{r.date} · 품목 {r.items.length}개</p>
+                  <p className="text-[11px] text-gray-400">{r.date} · 품목 {r.items.length.toLocaleString()}개</p>
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-bold text-gray-900 dark:text-white">
@@ -423,10 +423,10 @@ export const Screen1Dashboard: React.FC = () => {
 
       {/* Modal 3: 여행비서 100% 활용방법 안내 모달 */}
       {showGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-3 overscroll-contain">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overscroll-contain">
           <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[440px] max-h-[90vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 text-left animate-in fade-in zoom-in-95 duration-200 flex flex-col">
             <div
-              className="w-full max-h-[90vh] overflow-y-auto overscroll-contain p-3.5 sm:p-4 modal-scroll touch-pan-y"
+              className="w-full max-h-[90vh] overflow-y-auto overscroll-contain px-2.5 py-3.5 sm:p-4 modal-scroll touch-pan-y"
               style={{ WebkitOverflowScrolling: 'touch' }}
             >
             <div className="flex justify-between items-center pb-2.5 border-b border-gray-100 dark:border-gray-700">
@@ -453,7 +453,7 @@ export const Screen1Dashboard: React.FC = () => {
               </p>
 
               <div className="space-y-2 pt-0.5">
-                <div className="p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
                   <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                     구매목록 - 개별영수증
@@ -462,11 +462,13 @@ export const Screen1Dashboard: React.FC = () => {
                     영수증 건별로 정리된 내역을 확인하고 예상되는 사후 환급액을 확인할 수 있어요!<br />
                     여행이 아니라 출장 중이라면?<br />
                     비용 청구자료 정리 시 유용해요!<br />
-                    영수증만 촬영하면 손쉽게 정리하고 엑셀 다운까지 쭉쭉~!
+                    <span className="inline-block whitespace-nowrap tracking-tight text-[11.5px] sm:text-[13px]">
+                      영수증만 촬영하면 손쉽게 정리하고 엑셀 다운까지 쭉쭉~!
+                    </span>
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
                   <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
                     <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0"></span>
                     구매목록 - 소비유형별
@@ -476,17 +478,17 @@ export const Screen1Dashboard: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
                   <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
                     <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
                     구매목록 - 면세품목별
                   </h4>
                   <p className="text-xs sm:text-[13px] text-gray-600 dark:text-gray-300 leading-relaxed break-keep">
-                    품목분류가 적용된 품목별 합계액을 볼 수 있어요! 입국 시 품목별 면세한도와 비교해 보세요!
+                    입국 시 면세한도 체크를 위해 품목별 구매내역으로 정리된 화면이에요!
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
                   <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
                     <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0"></span>
                     면세리포트

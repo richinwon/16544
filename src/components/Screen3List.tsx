@@ -14,7 +14,6 @@ import {
   Trash2, 
   Receipt as ReceiptIcon, 
   Calendar, 
-  Eye, 
   X, 
   Folder, 
   FolderOpen, 
@@ -36,7 +35,10 @@ import {
   TrainFront,
   BedDouble,
   Ticket,
-  MoreHorizontal
+  MoreHorizontal,
+  Image as ImageIcon,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 
 // 국가별 사후환급 신청 가능한 최소 한도 금액 기준 (14개국 공식 기준)
@@ -56,6 +58,22 @@ const REFUND_MINIMUMS: { match: string[]; minAmount: number; currency: string }[
   { match: ['아랍에미리트', '두바이', '아부다비', 'UAE'], minAmount: 250, currency: 'AED' },
   { match: ['호주', '오스트레일리아', '시드니', '멜버른', '브리즈번'], minAmount: 300, currency: 'AUD' },
 ];
+
+// 숫자 입력란 천 단위 콤마 포맷팅 및 파싱 유틸리티
+const formatNumericInputWithCommas = (val: string): string => {
+  const cleaned = String(val || '').replace(/[^0-9.]/g, '');
+  if (!cleaned) return '';
+  const parts = cleaned.split('.');
+  const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (parts.length > 1) {
+    return `${intPart}.${parts.slice(1).join('').slice(0, 2)}`;
+  }
+  return intPart;
+};
+
+const parseNumericFromFormatted = (val: string): number => {
+  return parseFloat(String(val || '').replace(/,/g, '')) || 0;
+};
 
 export const Screen3List: React.FC = () => {
   const { 
@@ -84,31 +102,30 @@ export const Screen3List: React.FC = () => {
   // Modal for receipt image
   const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null);
 
-  // Modal for category product items details (기존 하위호환 및 소비유형별 2단계 날짜 상세 팝업)
-  const [selectedCategoryDetail, setSelectedCategoryDetail] = useState<{
-    date: string;
-    category: string;
-    items: {
-      storeName: string;
-      item: ProductItem;
-    }[];
-  } | null>(null);
+  // [개별영수증] 탭(1번째 탭): 폴더별 날짜 정렬(기본 오름차순), 펼쳐진 날짜
+  const [individualFolderDateSort, setIndividualFolderDateSort] = useState<Record<string, 'asc' | 'desc'>>({});
+  const [expandedIndividualDates, setExpandedIndividualDates] = useState<Record<string, boolean>>({});
 
-  // [소비유형별] 탭(2번째 탭): 선택되어 펼쳐진 소비유형 ID, 날짜 정렬(기본 오름차순), 2단계 특정 날짜 상세 팝업
+  // [소비유형별] 탭(2번째 탭): 펼쳐진 소비유형 ID, 날짜 정렬(기본 오름차순), 펼쳐진 날짜
   const [expandedConsumptionTypes, setExpandedConsumptionTypes] = useState<Record<string, boolean>>({});
   const [consumptionDateSort, setConsumptionDateSort] = useState<Record<string, 'asc' | 'desc'>>({});
-  const [selectedConsumptionDateModal, setSelectedConsumptionDateModal] = useState<{
-    consumptionLabel: string;
-    date: string;
-    items: {
-      storeName: string;
-      item: ProductItem;
-    }[];
-  } | null>(null);
+  const [expandedConsumptionDates, setExpandedConsumptionDates] = useState<Record<string, boolean>>({});
 
-  // [면세품목별] 탭(3번째 탭): 선택되어 펼쳐진 품목분류 ID 및 분류별 날짜 정렬(기본 오름차순)
+  // [면세품목별] 탭(3번째 탭): 펼쳐진 품목분류 ID, 분류별 날짜 정렬(기본 오름차순), 펼쳐진 날짜
   const [expandedDutyCategories, setExpandedDutyCategories] = useState<Record<string, boolean>>({});
   const [dutyCategoryDateSort, setDutyCategoryDateSort] = useState<Record<string, 'asc' | 'desc'>>({});
+  const [expandedDutyCategoryDates, setExpandedDutyCategoryDates] = useState<Record<string, boolean>>({});
+
+  // 3개 탭 공통 3단계: 상점명/결제액 클릭 시 열리는 품목 상세 팝업 (개별영수증의 경우 영수증 원본/품목추가/수정/삭제 지원)
+  const [selectedReceiptItemsPopup, setSelectedReceiptItemsPopup] = useState<{
+    theme: 'emerald' | 'purple' | 'blue';
+    receiptId: string;
+    date: string;
+    storeName: string;
+    subTitle?: string;
+    items: ProductItem[];
+    allowReceiptEdit?: boolean;
+  } | null>(null);
 
   // Folder collapse toggle map for Tab 1
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
@@ -219,8 +236,7 @@ export const Screen3List: React.FC = () => {
 
   useScrollLock(
     !!selectedReceipt ||
-    !!selectedCategoryDetail ||
-    !!selectedConsumptionDateModal ||
+    !!selectedReceiptItemsPopup ||
     !!targetReceiptForAdd ||
     !!editingItemData ||
     showAddReceiptChoiceModal ||
@@ -271,13 +287,13 @@ export const Screen3List: React.FC = () => {
         return;
       }
     }
-    if (!newItemPrice || parseFloat(newItemPrice) <= 0) {
+    const price = parseNumericFromFormatted(newItemPrice);
+    if (!newItemPrice || price <= 0) {
       showToast('결제 금액을 올바르게 입력해 주세요!');
       return;
     }
     if (!targetReceiptForAdd) return;
 
-    const price = parseFloat(newItemPrice) || 0;
     const isTaxExcludedCategory = isNonShoppingCategory(newItemCategory);
     const priceUSD = convertCurrencyToUSD(price, newItemCurrency);
     const isPerfume = newItemCategory === 'perfume';
@@ -296,7 +312,7 @@ export const Screen3List: React.FC = () => {
       currency: newItemCurrency,
       priceUSD: priceUSD,
       quantity: q,
-      taxLocal: isTaxExcludedCategory ? 0 : (parseFloat(newItemTax) || 0),
+      taxLocal: isTaxExcludedCategory ? 0 : parseNumericFromFormatted(newItemTax),
       liquorBottles: isLiquor ? q : undefined,
       liquorMl: liquorMlVal,
       tobaccoPacks: isTobacco ? (q * 10) : undefined,
@@ -547,28 +563,42 @@ export const Screen3List: React.FC = () => {
   let folderAllSpendingTotalUSD = 0;
   const folderAllSpendingByCurrency: Record<string, number> = {};
 
+  interface ReceiptStoreBucket {
+    receiptId: string;
+    storeName: string;
+    date: string;
+    createdAt: number;
+    totalUSD: number;
+    byCurrency: Record<string, number>;
+    totalQuantity: number;
+    items: ProductItem[];
+  }
+
   const consumptionSummaryMap: Record<
     ConsumptionTypeKey,
     {
       totalUSD: number;
       byCurrency: Record<string, number>;
       itemCount: number;
+      receiptIds: Set<string>;
       dates: Record<
         string,
         {
           totalUSD: number;
           byCurrency: Record<string, number>;
+          receiptIds: Set<string>;
+          receiptsMap: Record<string, ReceiptStoreBucket>;
           items: { storeName: string; item: ProductItem; date: string }[];
         }
       >;
     }
   > = {
-    shopping: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
-    food: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
-    transportation: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
-    accommodation: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
-    activity: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
-    etc: { totalUSD: 0, byCurrency: {}, itemCount: 0, dates: {} },
+    shopping: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
+    food: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
+    transportation: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
+    accommodation: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
+    activity: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
+    etc: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
   };
 
   // 2) [면세품목별] 탭 (3번째 탭): 비쇼핑 5개 항목(숙박비, 식비, 교통비, 액티비티, 기타) 및 면세제외 항목을 제외한 쇼핑 품목분류별 집계
@@ -594,12 +624,15 @@ export const Screen3List: React.FC = () => {
       label: string;
       totalUSD: number;
       byCurrency: Record<string, number>;
+      receiptIds: Set<string>;
       items: { date: string; storeName: string; item: ProductItem }[];
       dates: Record<
         string,
         {
           totalUSD: number;
           byCurrency: Record<string, number>;
+          receiptIds: Set<string>;
+          receiptsMap: Record<string, ReceiptStoreBucket>;
           items: { storeName: string; item: ProductItem; date: string }[];
         }
       >;
@@ -610,11 +643,13 @@ export const Screen3List: React.FC = () => {
     const d = r.date || '날짜 미상';
     const receiptCurrency = r.items[0]?.currency || 'USD';
     const cleanStore = cleanStoreName(r.storeName) || '상호명 미상';
+    const rCreatedAt = typeof r.createdAt === 'number' ? r.createdAt : 0;
 
     r.items.forEach((item: ProductItem) => {
       const curr = item.currency || receiptCurrency;
       const priceLocal = Number(item.priceLocal) || 0;
       const priceUSD = Number(item.priceUSD) || 0;
+      const itemQty = Math.max(1, Math.floor(Number(item.quantity) || 1));
 
       // (A) 소비유형별 탭 전체 합산 (쇼핑 + 비쇼핑 전체)
       folderAllSpendingTotalUSD += priceUSD;
@@ -625,13 +660,33 @@ export const Screen3List: React.FC = () => {
       cGroup.totalUSD += priceUSD;
       cGroup.byCurrency[curr] = (cGroup.byCurrency[curr] || 0) + priceLocal;
       cGroup.itemCount += 1;
+      cGroup.receiptIds.add(r.id);
 
       if (!cGroup.dates[d]) {
-        cGroup.dates[d] = { totalUSD: 0, byCurrency: {}, items: [] };
+        cGroup.dates[d] = { totalUSD: 0, byCurrency: {}, receiptIds: new Set(), receiptsMap: {}, items: [] };
       }
-      cGroup.dates[d].totalUSD += priceUSD;
-      cGroup.dates[d].byCurrency[curr] = (cGroup.dates[d].byCurrency[curr] || 0) + priceLocal;
-      cGroup.dates[d].items.push({ storeName: cleanStore, item, date: d });
+      const cDateObj = cGroup.dates[d];
+      cDateObj.totalUSD += priceUSD;
+      cDateObj.byCurrency[curr] = (cDateObj.byCurrency[curr] || 0) + priceLocal;
+      cDateObj.receiptIds.add(r.id);
+      cDateObj.items.push({ storeName: cleanStore, item, date: d });
+
+      if (!cDateObj.receiptsMap[r.id]) {
+        cDateObj.receiptsMap[r.id] = {
+          receiptId: r.id,
+          storeName: cleanStore,
+          date: d,
+          createdAt: rCreatedAt,
+          totalUSD: 0,
+          byCurrency: {},
+          totalQuantity: 0,
+          items: [],
+        };
+      }
+      cDateObj.receiptsMap[r.id].totalUSD += priceUSD;
+      cDateObj.receiptsMap[r.id].byCurrency[curr] = (cDateObj.receiptsMap[r.id].byCurrency[curr] || 0) + priceLocal;
+      cDateObj.receiptsMap[r.id].totalQuantity += itemQty;
+      cDateObj.receiptsMap[r.id].items.push(item);
 
       // (B) 면세품목별 탭 합산 (비쇼핑 5개 항목 및 excludedFromDuty 제외)
       if (item.excludedFromDuty || isNonShoppingCategory(item.category)) return;
@@ -649,6 +704,7 @@ export const Screen3List: React.FC = () => {
           label: catLabel,
           totalUSD: 0,
           byCurrency: {},
+          receiptIds: new Set(),
           items: [],
           dates: {},
         };
@@ -656,6 +712,7 @@ export const Screen3List: React.FC = () => {
       const dCatGroup = dutyCategorySummaryMap[normalizedCat];
       dCatGroup.totalUSD += priceUSD;
       dCatGroup.byCurrency[curr] = (dCatGroup.byCurrency[curr] || 0) + priceLocal;
+      dCatGroup.receiptIds.add(r.id);
       dCatGroup.items.push({
         date: d,
         storeName: cleanStore,
@@ -663,11 +720,30 @@ export const Screen3List: React.FC = () => {
       });
 
       if (!dCatGroup.dates[d]) {
-        dCatGroup.dates[d] = { totalUSD: 0, byCurrency: {}, items: [] };
+        dCatGroup.dates[d] = { totalUSD: 0, byCurrency: {}, receiptIds: new Set(), receiptsMap: {}, items: [] };
       }
-      dCatGroup.dates[d].totalUSD += priceUSD;
-      dCatGroup.dates[d].byCurrency[curr] = (dCatGroup.dates[d].byCurrency[curr] || 0) + priceLocal;
-      dCatGroup.dates[d].items.push({ storeName: cleanStore, item, date: d });
+      const dDateObj = dCatGroup.dates[d];
+      dDateObj.totalUSD += priceUSD;
+      dDateObj.byCurrency[curr] = (dDateObj.byCurrency[curr] || 0) + priceLocal;
+      dDateObj.receiptIds.add(r.id);
+      dDateObj.items.push({ storeName: cleanStore, item, date: d });
+
+      if (!dDateObj.receiptsMap[r.id]) {
+        dDateObj.receiptsMap[r.id] = {
+          receiptId: r.id,
+          storeName: cleanStore,
+          date: d,
+          createdAt: rCreatedAt,
+          totalUSD: 0,
+          byCurrency: {},
+          totalQuantity: 0,
+          items: [],
+        };
+      }
+      dDateObj.receiptsMap[r.id].totalUSD += priceUSD;
+      dDateObj.receiptsMap[r.id].byCurrency[curr] = (dDateObj.receiptsMap[r.id].byCurrency[curr] || 0) + priceLocal;
+      dDateObj.receiptsMap[r.id].totalQuantity += itemQty;
+      dDateObj.receiptsMap[r.id].items.push(item);
     });
   });
 
@@ -872,16 +948,39 @@ export const Screen3List: React.FC = () => {
               const folderTotalUSD = rList.reduce((acc, r) => acc + r.totalUSD, 0);
               const isSelected = selectedFolder === folderName;
               const isCollapsed = !!collapsedFolders[folderName];
+              const sortOrder = individualFolderDateSort[folderName] || 'asc'; // 기본 오름차순
 
-              // Calculate totals in original/local currency
+              // Calculate totals in original/local currency & group by date
               const totalsByCurrency: Record<string, number> = {};
+              const dateGroupsMap: Record<
+                string,
+                {
+                  totalUSD: number;
+                  byCurrency: Record<string, number>;
+                  receipts: Receipt[];
+                }
+              > = {};
+
               rList.forEach((r) => {
+                const d = r.date || '날짜 미상';
+                if (!dateGroupsMap[d]) {
+                  dateGroupsMap[d] = { totalUSD: 0, byCurrency: {}, receipts: [] };
+                }
+                dateGroupsMap[d].receipts.push(r);
+                dateGroupsMap[d].totalUSD += r.totalUSD || 0;
+
                 r.items.forEach((it) => {
                   const curr = it.currency || 'USD';
-                  totalsByCurrency[curr] = (totalsByCurrency[curr] || 0) + (it.priceLocal || 0);
+                  const pLocal = Number(it.priceLocal) || 0;
+                  totalsByCurrency[curr] = (totalsByCurrency[curr] || 0) + pLocal;
+                  dateGroupsMap[d].byCurrency[curr] = (dateGroupsMap[d].byCurrency[curr] || 0) + pLocal;
                 });
               });
+
               const currencyEntries = Object.entries(totalsByCurrency);
+              const sortedDateKeys = Object.keys(dateGroupsMap).sort((a, b) =>
+                sortOrder === 'asc' ? a.localeCompare(b) : b.localeCompare(a)
+              );
 
               return (
                 <div 
@@ -892,15 +991,15 @@ export const Screen3List: React.FC = () => {
                       : 'border-gray-100 dark:border-gray-700 shadow-xs'
                   }`}
                 >
-                  {/* Folder Header Banner */}
+                  {/* Folder Header Banner (대분류: 폴더명 / 영수증 건수 + 정렬 버튼 / 영수증 합계) */}
                   <div 
                     onClick={() => {
                       setSelectedFolder(folderName);
                       toggleFolderCollapse(folderName);
                     }}
-                    className="p-2.5 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
+                    className="p-2.5 sm:p-3 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
                         isSelected 
                           ? 'bg-emerald-600 text-white shadow-xs' 
@@ -908,12 +1007,36 @@ export const Screen3List: React.FC = () => {
                       }`}>
                         {isCollapsed ? <Folder className="w-5 h-5" /> : <FolderOpen className="w-5 h-5" />}
                       </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-extrabold text-gray-900 dark:text-white whitespace-nowrap truncate">
-                          {folderName}
-                        </h4>
-                        <p className="text-[11px] text-gray-400 mt-0.5">
-                          영수증 {rList.length}건
+                      <div className="min-w-0 text-left">
+                        <div className="flex items-center gap-1.5">
+                          <h4 className="text-sm font-extrabold text-gray-900 dark:text-white whitespace-nowrap truncate">
+                            {folderName}
+                          </h4>
+                          <span className="text-[10.5px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
+                            {rList.length.toLocaleString()}건
+                          </span>
+                          {rList.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIndividualFolderDateSort((prev) => ({
+                                  ...prev,
+                                  [folderName]: sortOrder === 'asc' ? 'desc' : 'asc',
+                                }));
+                                if (isCollapsed) {
+                                  toggleFolderCollapse(folderName);
+                                }
+                              }}
+                              title={sortOrder === 'asc' ? '날짜/시간 오름차순(과거→최신)' : '날짜/시간 내림차순(최신→과거)'}
+                              className="p-1 rounded-md bg-emerald-100/80 hover:bg-emerald-200/70 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-800 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+                            >
+                              <ArrowUpDown className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[10.5px] text-gray-400 mt-0.5">
+                          {rList.length > 0 ? '클릭하여 날짜별 합산 보기' : '등록된 영수증 없음'}
                         </p>
                       </div>
                     </div>
@@ -923,14 +1046,16 @@ export const Screen3List: React.FC = () => {
                         {currencyEntries.length === 0 ? (
                           <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">0</span>
                         ) : (
-                          <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end">
+                          <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight">
                             {currencyEntries.map(([curr, amt]) => (
-                              <span key={curr}>{curr} {amt.toLocaleString()}</span>
+                              <span key={curr} className="whitespace-nowrap">
+                                {curr} {formatLocalCurrencyPrice(amt, curr)}
+                              </span>
                             ))}
                           </div>
                         )}
-                        <p className="text-[10px] text-gray-400 mt-0.5">
-                          ≈ ${folderTotalUSD.toFixed(1)} ({convertUSDToKRW(folderTotalUSD).toLocaleString()}원)
+                        <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
+                          ≈ ${folderTotalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({convertUSDToKRW(folderTotalUSD).toLocaleString()}원)
                         </p>
                       </div>
 
@@ -940,209 +1065,154 @@ export const Screen3List: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Folder's Receipts List (Collapsible) */}
+                  {/* 1단계 드릴다운: 날짜 / 영수증건수 / 결제액합계 목록 */}
                   {!isCollapsed && (
-                    <div className="p-2 space-y-2">
-                      {rList.length === 0 ? (
+                    <div className="px-2.5 pb-2.5 pt-2 bg-emerald-50/25 dark:bg-gray-900/50 border-t border-gray-100 dark:border-gray-700/60 space-y-1.5">
+                      {sortedDateKeys.length === 0 ? (
                         <div className="py-5 text-center text-xs text-gray-400">
                           이 폴더에 등록된 영수증이 없습니다.
                         </div>
                       ) : (
-                        rList.map((receipt) => {
-                          const isAiExtracted =
-                            receipt.inputType === 'ai' ||
-                            (receipt.inputType !== 'manual' &&
-                              (!!receipt.imageUrl ||
-                                (receipt.id !== 'sample-receipt-1' &&
-                                  !receipt.items?.[0]?.id?.startsWith('manual-item-'))));
+                        sortedDateKeys.map((dateStr) => {
+                          const dGroup = dateGroupsMap[dateStr];
+                          const dateExpandKey = `${folderName}__${dateStr}`;
+                          const isDateExpanded = !!expandedIndividualDates[dateExpandKey];
+                          const dCurrEntries = Object.entries(dGroup.byCurrency);
+
+                          // 날짜 내부 영수증 목록도 선택된 오름차순/내림차순(영수증 시간 createdAt 기준)으로 정렬
+                          const sortedReceiptsInDate = [...dGroup.receipts].sort((a, b) => {
+                            const tA = typeof a.createdAt === 'number' ? a.createdAt : 0;
+                            const tB = typeof b.createdAt === 'number' ? b.createdAt : 0;
+                            return sortOrder === 'asc' ? tA - tB : tB - tA;
+                          });
 
                           return (
-                            <div 
-                              key={receipt.id}
-                              className="bg-white dark:bg-gray-800/90 rounded-2xl p-2 border border-gray-100 dark:border-gray-700/60 shadow-xs space-y-1.5"
+                            <div
+                              key={dateStr}
+                              className="rounded-2xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/70 overflow-hidden shadow-2xs"
                             >
-                              {/* Receipt Header */}
-                              <div className="flex justify-between items-start pb-1.5 border-b border-gray-100 dark:border-gray-700/60 gap-2">
+                              {/* 날짜 행 (클릭 시 상점명/결제액 하위 목록 펼침) */}
+                              <div
+                                onClick={() =>
+                                  setExpandedIndividualDates((prev) => ({
+                                    ...prev,
+                                    [dateExpandKey]: !prev[dateExpandKey],
+                                  }))
+                                }
+                                className="p-2.5 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 cursor-pointer transition-all flex items-center justify-between gap-2"
+                              >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  {isAiExtracted ? (
-                                    <div
-                                      onClick={() => receipt.imageUrl && setSelectedReceipt(receipt)}
-                                      title={receipt.imageUrl ? 'AI 추출 영수증 (클릭 시 원본 이미지)' : 'AI 추출 영수증'}
-                                      className={`w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center flex-shrink-0 font-black text-xs tracking-tight shadow-2xs ${
-                                        receipt.imageUrl ? 'cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors' : ''
-                                      }`}
-                                    >
-                                      AI
+                                  <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <span className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
+                                    {dateStr}
+                                  </span>
+                                  <span className="text-[10.5px] text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded whitespace-nowrap">
+                                    {dGroup.receipts.length.toLocaleString()}건
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="text-right">
+                                    <div className="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight">
+                                      {dCurrEntries.map(([curr, amt]) => (
+                                        <span key={curr} className="whitespace-nowrap">
+                                          {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                        </span>
+                                      ))}
                                     </div>
-                                  ) : (
-                                    <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                                      <ReceiptIcon className="w-4 h-4" />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0">
-                                    <h5 className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white truncate">
-                                      {cleanStoreName(receipt.storeName) || '상호명 미상'}
-                                    </h5>
-                                    <p className="text-[10.5px] text-gray-400 whitespace-nowrap">
-                                      {receipt.date} · 품목 {receipt.items.length}건
+                                    <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
+                                      ≈ ${dGroup.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                                     </p>
                                   </div>
-                                </div>
-                                <div className="text-right shrink-0 whitespace-nowrap">
-                                  <span className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white">
-                                    {receipt.items[0]?.currency || 'USD'} {receipt.items.reduce((sum, it) => sum + (it.priceLocal || 0), 0).toLocaleString()}
-                                  </span>
-                                  <p className="text-[10.5px] text-gray-400">
-                                    ≈ ${receipt.totalUSD.toFixed(1)}
-                                  </p>
+                                  <div className="text-gray-400">
+                                    {isDateExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                  </div>
                                 </div>
                               </div>
 
-                              {/* Items in Receipt */}
-                              <div className="space-y-1.5">
-                                {receipt.items.map((item: ProductItem) => {
-                                  const isForeignDecimal = !['KRW', 'JPY', 'VND', 'IDR', 'TWD'].includes(item.currency || 'USD');
-                                  const rawPrice = item.priceLocal ?? 0;
-                                  const formattedPrice = isForeignDecimal && !Number.isInteger(rawPrice)
-                                    ? rawPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                                    : rawPrice.toLocaleString();
+                              {/* 2단계 드릴다운: 날짜 클릭 시 펼쳐지는 상점명 / 총 물품 수량 / 결제액 하위 목록 */}
+                              {isDateExpanded && (
+                                <div className="px-2 pb-2 pt-1.5 bg-emerald-50/20 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700/50 space-y-1.5">
+                                  {sortedReceiptsInDate.map((receipt) => {
+                                    const isAiExtracted =
+                                      receipt.inputType === 'ai' ||
+                                      (receipt.inputType !== 'manual' &&
+                                        (!!receipt.imageUrl ||
+                                          (receipt.id !== 'sample-receipt-1' &&
+                                            !receipt.items?.[0]?.id?.startsWith('manual-item-'))));
 
-                                  return (
-                                    <div 
-                                      key={item.id}
-                                      className={`p-2 rounded-xl transition-all text-xs border space-y-1 ${
-                                        item.excludedFromDuty 
-                                          ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40' 
-                                          : 'bg-gray-50 dark:bg-gray-900/60 border-transparent'
-                                      }`}
-                                    >
-                                      {/* 상단 행: 좌측 상단 [체크박스 + 품목분류] / 우측 상단 [삭제 기호] */}
-                                      <div className="flex items-center justify-between gap-1.5">
-                                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                                          {/* 면세 한도 합산 제외 체크박스 */}
-                                          <div className="relative group/chk flex items-center shrink-0">
-                                            <input
-                                              type="checkbox"
-                                              checked={!!item.excludedFromDuty}
-                                              onChange={() => toggleExcludeItem(receipt.id, item.id)}
-                                              className="w-3 h-3 scale-90 transform rounded text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
-                                            />
-                                            <div className="absolute left-0 bottom-full mb-1.5 hidden group-hover/chk:flex flex-col z-30 pointer-events-none whitespace-nowrap bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 text-[10px] font-bold px-2.5 py-1.5 rounded-xl shadow-xl border border-gray-100 dark:border-gray-700 animate-in fade-in zoom-in-95 duration-150">
-                                              <div className="flex items-center gap-1">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                                                <span>입국 시 면세 한도 합산 제외</span>
-                                              </div>
+                                    const totalQty = receipt.items.reduce(
+                                      (sum, it) => sum + Math.max(1, Math.floor(Number(it.quantity) || 1)),
+                                      0
+                                    );
+                                    const receiptByCurr: Record<string, number> = {};
+                                    receipt.items.forEach((it) => {
+                                      const c = it.currency || 'USD';
+                                      receiptByCurr[c] = (receiptByCurr[c] || 0) + (Number(it.priceLocal) || 0);
+                                    });
+                                    const rCurrEntries = Object.entries(receiptByCurr);
+
+                                    return (
+                                      <div
+                                        key={receipt.id}
+                                        onClick={() =>
+                                          setSelectedReceiptItemsPopup({
+                                            theme: 'emerald',
+                                            receiptId: receipt.id,
+                                            date: receipt.date || dateStr,
+                                            storeName: cleanStoreName(receipt.storeName) || '상호명 미상',
+                                            items: receipt.items,
+                                            allowReceiptEdit: true,
+                                          })
+                                        }
+                                        className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-emerald-300 dark:hover:border-emerald-700 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          {isAiExtracted ? (
+                                            <div
+                                              onClick={(e) => {
+                                                if (receipt.imageUrl) {
+                                                  e.stopPropagation();
+                                                  setSelectedReceipt(receipt);
+                                                }
+                                              }}
+                                              title={receipt.imageUrl ? 'AI 추출 영수증 (클릭 시 원본 이미지)' : 'AI 추출 영수증'}
+                                              className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center shrink-0 font-black text-[10px]"
+                                            >
+                                              AI
                                             </div>
-                                          </div>
-
-                                          {/* 좌측 상단 품목분류 배지 */}
-                                          <span className="text-[10.5px] px-1.5 py-0.5 rounded-md bg-gray-200/90 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-bold leading-none whitespace-nowrap">
-                                            {getItemCategoryDisplayLabel(item)}
-                                          </span>
-
-                                          {item.excludedFromDuty && (
-                                            <span className="text-[10.5px] font-bold text-rose-500 whitespace-nowrap">
-                                              [면세한도 제외]
-                                            </span>
+                                          ) : (
+                                            <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                              <ReceiptIcon className="w-3.5 h-3.5" />
+                                            </div>
                                           )}
-                                        </div>
-
-                                        {/* 우측 상단 삭제 기호 */}
-                                        <button
-                                          onClick={() => deleteItemFromReceipt(receipt.id, item.id)}
-                                          className="p-0.5 text-gray-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
-                                          title="품목 삭제"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                      </div>
-
-                                      {/* 하단 행: 좌측 [품목명 + 바로 아래 줄 수량] / 우측 [금액 + 금액 아래 세금] */}
-                                      <div className="flex items-start justify-between gap-2 pt-0.5">
-                                        <div 
-                                          onClick={() => {
-                                            setToastMessage(null);
-                                            setEditingItemData({ receiptId: receipt.id, item });
-                                            setEditName(item.name);
-                                            setEditCategory(item.category === 'food' ? 'restaurant' : item.category);
-                                            setEditCustomCategoryText(item.customCategoryText || '');
-                                            setEditPriceLocal(String(item.priceLocal ?? 0));
-                                            setEditTaxLocal(String(item.taxLocal ?? 0));
-                                            setEditCurrency(item.currency || 'USD');
-                                            setEditQuantity(item.quantity || 1);
-                                            setEditPerfumeMl(
-                                              item.category === 'liquor'
-                                                ? (item.liquorMl || 750)
-                                                : (item.perfumeMl || 50)
-                                            );
-                                          }}
-                                          className="flex-1 min-w-0 cursor-pointer group flex flex-col items-start gap-1"
-                                        >
-                                          <span className="font-extrabold text-gray-900 dark:text-gray-100 text-xs sm:text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 break-keep leading-snug inline-flex items-center gap-1">
-                                            {item.name}
-                                            <Edit2 className="w-2.5 h-2.5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                                          </span>
-                                          {/* 품목명 바로 아래 줄 수량 배지 */}
-                                          <span className="text-[10.5px] px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/60 dark:border-emerald-900/40 leading-none whitespace-nowrap shrink-0">
-                                            수량: {item.quantity || 1}
-                                            {item.category === 'tobacco'
-                                              ? '보루'
-                                              : item.category === 'perfume'
-                                              ? `병(${item.perfumeMl || 50}ml)`
-                                              : item.category === 'liquor'
-                                              ? `병(${item.liquorMl || 750}ml)`
-                                              : '개'}
-                                          </span>
-                                        </div>
-
-                                        {/* 우측 금액 및 금액 아래 세금 표시부 */}
-                                        <div className="text-right shrink-0 min-w-[108px] whitespace-nowrap">
-                                          <div className="font-extrabold text-gray-900 dark:text-white text-xs sm:text-sm leading-tight">
-                                            {item.currency || 'USD'} {formattedPrice}
-                                          </div>
-                                          <div className="text-[10.5px] text-gray-400 font-medium mt-0.5 leading-tight">
-                                            {item.taxLocal ? `세금: ${item.currency} ${item.taxLocal.toLocaleString()}` : `세금: ${item.currency} 0`}
+                                          <div className="min-w-0 text-left flex items-center gap-1.5 flex-wrap">
+                                            <span className="text-xs font-extrabold text-gray-900 dark:text-white truncate">
+                                              {cleanStoreName(receipt.storeName) || '상호명 미상'}
+                                            </span>
+                                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 whitespace-nowrap shrink-0">
+                                              총 {totalQty.toLocaleString()}개
+                                            </span>
                                           </div>
                                         </div>
+
+                                        <div className="text-right shrink-0 whitespace-nowrap">
+                                          <div className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight">
+                                            {rCurrEntries.map(([curr, amt]) => (
+                                              <span key={curr}>
+                                                {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                              </span>
+                                            ))}
+                                          </div>
+                                          <p className="text-[10px] text-gray-400 mt-0.5">
+                                            ≈ ${receipt.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                          </p>
+                                        </div>
                                       </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              {/* Card Footer Actions */}
-                              <div className="flex justify-between items-center pt-1 text-xs">
-                                <button
-                                  onClick={() => {
-                                    setToastMessage(null);
-                                    setTargetReceiptForAdd(receipt.id);
-                                  }}
-                                  className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold hover:underline text-[11px]"
-                                >
-                                  <Plus className="w-3 h-3" /> 품목 직접 추가
-                                </button>
-
-                                <div className="flex gap-1.5">
-                                  {receipt.imageUrl && (
-                                    <button
-                                      onClick={() => setSelectedReceipt(receipt)}
-                                      className="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold text-[10px] flex items-center gap-1"
-                                    >
-                                      <Eye className="w-3 h-3" /> 원본
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => {
-                                      if (confirm('이 영수증을 삭제하시겠습니까?')) {
-                                        deleteReceipt(receipt.id);
-                                      }
-                                    }}
-                                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 text-rose-600 font-semibold text-[10px]"
-                                  >
-                                    삭제
-                                  </button>
+                                    );
+                                  })}
                                 </div>
-                              </div>
+                              )}
                             </div>
                           );
                         })
@@ -1224,9 +1294,9 @@ export const Screen3List: React.FC = () => {
                             {label}
                           </h4>
                           <span className="text-[10.5px] font-bold px-1.5 py-0.2 rounded-md bg-[#f1ecfc] dark:bg-[#332652] text-[#724bb7] dark:text-[#bfa6f5] shrink-0">
-                            {group.itemCount}건
+                            {group.receiptIds.size.toLocaleString()}건
                           </span>
-                          {group.itemCount > 0 && (
+                          {group.receiptIds.size > 0 && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1250,7 +1320,7 @@ export const Screen3List: React.FC = () => {
                           )}
                         </div>
                         <p className="text-[10.5px] text-gray-400 mt-0.5">
-                          {group.itemCount > 0 ? '클릭하여 날짜별 합산 보기' : '등록된 지출 내역 없음'}
+                          {group.receiptIds.size > 0 ? '클릭하여 날짜별 합산 보기' : '등록된 지출 내역 없음'}
                         </p>
                       </div>
                     </div>
@@ -1278,9 +1348,9 @@ export const Screen3List: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 1단계 드릴다운: 날짜별 합산액 리스트 */}
+                  {/* 1단계 드릴다운: 날짜별 합산액 리스트 (날짜 클릭 시 2단계 상점명/결제액 하위 목록 펼침) */}
                   {isExpanded && (
-                    <div className="px-3 pb-3 pt-2 bg-[#f7f4fe]/80 dark:bg-gray-900/50 border-t border-gray-100 dark:border-gray-700/60 space-y-1.5">
+                    <div className="px-2.5 pb-2.5 pt-2 bg-[#f7f4fe]/80 dark:bg-gray-900/50 border-t border-gray-100 dark:border-gray-700/60 space-y-1.5">
                       {dateKeys.length === 0 ? (
                         <p className="text-center text-xs text-gray-400 py-3">
                           해당 소비유형에 등록된 지출 내역이 없습니다.
@@ -1290,40 +1360,109 @@ export const Screen3List: React.FC = () => {
                           {dateKeys.map((dateStr) => {
                             const dInfo = group.dates[dateStr];
                             const dCurrEntries = Object.entries(dInfo.byCurrency);
+                            const dateExpandKey = `${key}__${dateStr}`;
+                            const isDateExpanded = !!expandedConsumptionDates[dateExpandKey];
+
+                            // 해당 날짜의 상점(영수증) 목록을 영수증 시간 기준(createdAt)으로 선택된 정렬 방식대로 나열
+                            const storeBuckets = Object.values(dInfo.receiptsMap).sort((a, b) =>
+                              sortOrder === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
+                            );
+
                             return (
                               <div
                                 key={dateStr}
-                                onClick={() =>
-                                  setSelectedConsumptionDateModal({
-                                    consumptionLabel: label,
-                                    date: dateStr,
-                                    items: dInfo.items,
-                                  })
-                                }
-                                className="p-2.5 rounded-2xl bg-white dark:bg-gray-800 hover:bg-[#f3effd] dark:hover:bg-[#2a2042]/60 border border-gray-100 dark:border-gray-700/70 hover:border-[#b79cf0] dark:hover:border-[#5e4694] cursor-pointer transition-all flex items-center justify-between gap-2"
+                                className="rounded-2xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/70 overflow-hidden shadow-2xs"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <Calendar className="w-3.5 h-3.5 text-[#724bb7] dark:text-[#b79cf0] shrink-0" />
-                                  <span className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
-                                    {dateStr}
-                                  </span>
-                                  <span className="text-[10.5px] text-[#724bb7] dark:text-[#bfa6f5] font-bold bg-[#f1ecfc] dark:bg-[#332652] px-1.5 py-0.2 rounded">
-                                    {dInfo.items.length}건
-                                  </span>
+                                <div
+                                  onClick={() =>
+                                    setExpandedConsumptionDates((prev) => ({
+                                      ...prev,
+                                      [dateExpandKey]: !prev[dateExpandKey],
+                                    }))
+                                  }
+                                  className="p-2.5 hover:bg-[#f3effd] dark:hover:bg-[#2a2042]/60 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <Calendar className="w-3.5 h-3.5 text-[#724bb7] dark:text-[#b79cf0] shrink-0" />
+                                    <span className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
+                                      {dateStr}
+                                    </span>
+                                    <span className="text-[10.5px] text-[#724bb7] dark:text-[#bfa6f5] font-bold bg-[#f1ecfc] dark:bg-[#332652] px-1.5 py-0.2 rounded whitespace-nowrap">
+                                      {dInfo.receiptIds.size.toLocaleString()}건
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="text-right">
+                                      <div className="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight">
+                                        {dCurrEntries.map(([curr, amt]) => (
+                                          <span key={curr} className="whitespace-nowrap">
+                                            {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                          </span>
+                                        ))}
+                                      </div>
+                                      <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
+                                        ≈ ${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                      </p>
+                                    </div>
+                                    <div className="text-gray-400">
+                                      {isDateExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                    </div>
+                                  </div>
                                 </div>
 
-                                <div className="text-right shrink-0">
-                                  <div className="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight">
-                                    {dCurrEntries.map(([curr, amt]) => (
-                                      <span key={curr} className="whitespace-nowrap">
-                                        {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                      </span>
-                                    ))}
+                                {/* 2단계 드릴다운: 상점명 / 총 물품 수량 / 결제액 하위 메뉴 */}
+                                {isDateExpanded && (
+                                  <div className="px-2 pb-2 pt-1.5 bg-[#f7f4fe]/50 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700/50 space-y-1.5">
+                                    {storeBuckets.map((bucket) => {
+                                      const bCurrEntries = Object.entries(bucket.byCurrency);
+                                      return (
+                                        <div
+                                          key={bucket.receiptId}
+                                          onClick={() =>
+                                            setSelectedReceiptItemsPopup({
+                                              theme: 'purple',
+                                              receiptId: bucket.receiptId,
+                                              date: bucket.date,
+                                              storeName: bucket.storeName,
+                                              subTitle: label,
+                                              items: bucket.items,
+                                              allowReceiptEdit: false,
+                                            })
+                                          }
+                                          className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-[#f3effd] dark:hover:bg-[#2a2042]/60 border border-gray-100 dark:border-gray-700/60 hover:border-[#b79cf0] dark:hover:border-[#5e4694] cursor-pointer transition-all flex items-center justify-between gap-2"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <div className="w-7 h-7 rounded-lg bg-[#f1ecfc] dark:bg-[#332652] text-[#724bb7] dark:text-[#bfa6f5] flex items-center justify-center shrink-0">
+                                              <ReceiptIcon className="w-3.5 h-3.5" />
+                                            </div>
+                                            <div className="min-w-0 text-left flex items-center gap-1.5 flex-wrap">
+                                              <span className="text-xs font-extrabold text-gray-900 dark:text-white truncate">
+                                                {bucket.storeName}
+                                              </span>
+                                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#f1ecfc] dark:bg-[#332652] text-[#6741ac] dark:text-[#c9b3f9] border border-[#d6c8f5] dark:border-[#4b3878] whitespace-nowrap shrink-0">
+                                                총 {bucket.totalQuantity.toLocaleString()}개
+                                              </span>
+                                            </div>
+                                          </div>
+
+                                          <div className="text-right shrink-0 whitespace-nowrap">
+                                            <div className="text-xs font-black text-[#6741ac] dark:text-[#c9b3f9] flex flex-col items-end leading-tight">
+                                              {bCurrEntries.map(([curr, amt]) => (
+                                                <span key={curr}>
+                                                  {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                                </span>
+                                              ))}
+                                            </div>
+                                            <p className="text-[10px] text-gray-400 mt-0.5">
+                                              ≈ ${bucket.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                            </p>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
-                                  <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
-                                    ≈ ${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                  </p>
-                                </div>
+                                )}
                               </div>
                             );
                           })}
@@ -1412,9 +1551,9 @@ export const Screen3List: React.FC = () => {
                               {catGroup.label}
                             </h4>
                             <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 shrink-0 whitespace-nowrap">
-                              {catGroup.items.length}건
+                              {catGroup.receiptIds.size.toLocaleString()}건
                             </span>
-                            {catGroup.items.length > 0 && (
+                            {catGroup.receiptIds.size > 0 && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1462,46 +1601,115 @@ export const Screen3List: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* 1단계 드릴다운: 날짜별 합산액 리스트 (특정 날짜 클릭 시 2단계 상세 내역 팝업 오픈) */}
+                    {/* 1단계 드릴다운: 날짜별 합산액 리스트 (특정 날짜 클릭 시 2단계 상점명/결제액 하위 메뉴 펼침) */}
                     {isExpanded && (
                       <div className="px-2.5 pb-2.5 pt-2 bg-blue-50/30 dark:bg-gray-900/50 border-t border-gray-100 dark:border-gray-700/60 space-y-1.5">
                         {dateKeys.map((dateStr) => {
                           const dInfo = catGroup.dates[dateStr];
                           const dCurrEntries = Object.entries(dInfo.byCurrency);
+                          const dateExpandKey = `${catKey}__${dateStr}`;
+                          const isDateExpanded = !!expandedDutyCategoryDates[dateExpandKey];
+
+                          // 해당 날짜의 상점(영수증) 목록을 영수증 시간 기준(createdAt)으로 선택된 정렬 방식대로 나열
+                          const storeBuckets = Object.values(dInfo.receiptsMap).sort((a, b) =>
+                            sortOrder === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
+                          );
+
                           return (
                             <div
                               key={dateStr}
-                              onClick={() =>
-                                setSelectedCategoryDetail({
-                                  date: dateStr,
-                                  category: catGroup.label,
-                                  items: dInfo.items,
-                                })
-                              }
-                              className="p-2.5 rounded-2xl bg-white dark:bg-gray-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-gray-100 dark:border-gray-700/70 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-all flex items-center justify-between gap-2"
+                              className="rounded-2xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/70 overflow-hidden shadow-2xs"
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                                <span className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
-                                  {dateStr}
-                                </span>
-                                <span className="text-[10.5px] text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.2 rounded">
-                                  {dInfo.items.length}건
-                                </span>
+                              <div
+                                onClick={() =>
+                                  setExpandedDutyCategoryDates((prev) => ({
+                                    ...prev,
+                                    [dateExpandKey]: !prev[dateExpandKey],
+                                  }))
+                                }
+                                className="p-2.5 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 cursor-pointer transition-all flex items-center justify-between gap-2"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                  <span className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
+                                    {dateStr}
+                                  </span>
+                                  <span className="text-[10.5px] text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.2 rounded whitespace-nowrap">
+                                    {dInfo.receiptIds.size.toLocaleString()}건
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="text-right">
+                                    <div className="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight">
+                                      {dCurrEntries.map(([curr, amt]) => (
+                                        <span key={curr} className="whitespace-nowrap">
+                                          {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                    <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
+                                      ≈ ${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                    </p>
+                                  </div>
+                                  <div className="text-gray-400">
+                                    {isDateExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                  </div>
+                                </div>
                               </div>
 
-                              <div className="text-right shrink-0">
-                                <div className="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight">
-                                  {dCurrEntries.map(([curr, amt]) => (
-                                    <span key={curr} className="whitespace-nowrap">
-                                      {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                    </span>
-                                  ))}
+                              {/* 2단계 드릴다운: 상점명 / 총 물품 수량 / 결제액 하위 메뉴 */}
+                              {isDateExpanded && (
+                                <div className="px-2 pb-2 pt-1.5 bg-blue-50/20 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700/50 space-y-1.5">
+                                  {storeBuckets.map((bucket) => {
+                                    const bCurrEntries = Object.entries(bucket.byCurrency);
+                                    return (
+                                      <div
+                                        key={bucket.receiptId}
+                                        onClick={() =>
+                                          setSelectedReceiptItemsPopup({
+                                            theme: 'blue',
+                                            receiptId: bucket.receiptId,
+                                            date: bucket.date,
+                                            storeName: bucket.storeName,
+                                            subTitle: catGroup.label,
+                                            items: bucket.items,
+                                            allowReceiptEdit: false,
+                                          })
+                                        }
+                                        className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                            <ReceiptIcon className="w-3.5 h-3.5" />
+                                          </div>
+                                          <div className="min-w-0 text-left flex items-center gap-1.5 flex-wrap">
+                                            <span className="text-xs font-extrabold text-gray-900 dark:text-white truncate">
+                                              {bucket.storeName}
+                                            </span>
+                                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/60 whitespace-nowrap shrink-0">
+                                              총 {bucket.totalQuantity.toLocaleString()}개
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        <div className="text-right shrink-0 whitespace-nowrap">
+                                          <div className="text-xs font-black text-blue-600 dark:text-blue-400 flex flex-col items-end leading-tight">
+                                            {bCurrEntries.map(([curr, amt]) => (
+                                              <span key={curr}>
+                                                {curr} {formatLocalCurrencyPrice(amt, curr)}
+                                              </span>
+                                            ))}
+                                          </div>
+                                          <p className="text-[10px] text-gray-400 mt-0.5">
+                                            ≈ ${bucket.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                                <p className="text-[10px] text-gray-400 mt-0.5 whitespace-nowrap">
-                                  ≈ ${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                </p>
-                              </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1515,218 +1723,267 @@ export const Screen3List: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: [소비유형별] 2단계 특정 날짜 선택 시 상세 내역 팝업 (상점명 / 품목명 / 결제액 3컬럼 정렬) */}
-      {selectedConsumptionDateModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 overscroll-contain"
-          onClick={() => setSelectedConsumptionDateModal(null)}
-        >
+      {/* Modal: 3개 탭 공통 - 상점명/결제액 하위 목록 클릭 시 품목명 / 수량 / 금액 팝업 */}
+      {selectedReceiptItemsPopup && (() => {
+        const liveReceipt = receipts.find((r) => r.id === selectedReceiptItemsPopup.receiptId);
+        const displayItems = selectedReceiptItemsPopup.allowReceiptEdit && liveReceipt
+          ? liveReceipt.items
+          : selectedReceiptItemsPopup.items.map((it) => {
+              if (!liveReceipt) return it;
+              return liveReceipt.items.find((liveIt) => liveIt.id === it.id) || it;
+            });
+        const popupTheme = selectedReceiptItemsPopup.theme;
+        const themeAccentText =
+          popupTheme === 'emerald'
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : popupTheme === 'purple'
+            ? 'text-[#6741ac] dark:text-[#c9b3f9]'
+            : 'text-blue-600 dark:text-blue-400';
+        const themeBadgeStyle =
+          popupTheme === 'emerald'
+            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/60'
+            : popupTheme === 'purple'
+            ? 'bg-[#f1ecfc] dark:bg-[#332652] text-[#6741ac] dark:text-[#c9b3f9] border-[#d6c8f5] dark:border-[#4b3878]'
+            : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/60';
+        const themeButtonBg =
+          popupTheme === 'emerald'
+            ? 'bg-emerald-600 hover:bg-emerald-700'
+            : popupTheme === 'purple'
+            ? 'bg-[#724bb7] hover:bg-[#613da3]'
+            : 'bg-blue-600 hover:bg-blue-700';
+
+        const totalPopupQty = displayItems.reduce((sum, it) => sum + (it.quantity || 1), 0);
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md max-h-[88vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 flex flex-col animate-in fade-in zoom-in-95"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 overscroll-contain"
+            onClick={() => setSelectedReceiptItemsPopup(null)}
           >
             <div
-              className="w-full max-h-[88vh] overflow-y-auto overscroll-contain px-3 py-3.5 modal-scroll touch-pan-y"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md max-h-[88vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 flex flex-col animate-in fade-in zoom-in-95"
             >
-              <div className="flex justify-between items-center mb-2.5 pb-2 border-b border-gray-100 dark:border-gray-700">
-                <div className="text-left">
-                  <span className="text-xs sm:text-sm font-extrabold text-[#6741ac] dark:text-[#c9b3f9] block">
-                    {selectedConsumptionDateModal.date} · {selectedConsumptionDateModal.consumptionLabel} 상세내역
-                  </span>
-                  <h3 className="font-black text-base text-gray-900 dark:text-white mt-0.5">
-                    {selectedConsumptionDateModal.consumptionLabel} ({selectedConsumptionDateModal.items.length}건)
-                  </h3>
+              <div
+                className="w-full max-h-[88vh] overflow-y-auto overscroll-contain px-3 py-3.5 modal-scroll touch-pan-y"
+                style={{ WebkitOverflowScrolling: 'touch' }}
+              >
+                {/* 상단 헤더 */}
+                <div className="flex justify-between items-start gap-2 mb-2.5 pb-2 border-b border-gray-100 dark:border-gray-700">
+                  <div className="text-left min-w-0">
+                    <span className={`text-xs font-extrabold ${themeAccentText} block`}>
+                      {selectedReceiptItemsPopup.date}
+                      {selectedReceiptItemsPopup.subTitle ? ` · ${selectedReceiptItemsPopup.subTitle}` : ''}
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <h3 className="font-black text-base text-gray-900 dark:text-white break-keep">
+                        {cleanStoreName(selectedReceiptItemsPopup.storeName)}
+                      </h3>
+                      <span className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md border leading-none whitespace-nowrap ${themeBadgeStyle}`}>
+                        총 {totalPopupQty.toLocaleString()}개
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {selectedReceiptItemsPopup.allowReceiptEdit && liveReceipt?.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedReceipt(liveReceipt)}
+                        className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 px-2 py-1 rounded-xl border border-emerald-200/70 dark:border-emerald-800/60 flex items-center gap-1"
+                      >
+                        <ImageIcon className="w-3 h-3" /> 원본
+                      </button>
+                    )}
+                    {selectedReceiptItemsPopup.allowReceiptEdit && liveReceipt && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm('이 영수증을 삭제하시겠습니까?')) {
+                            deleteReceipt(liveReceipt.id);
+                            setSelectedReceiptItemsPopup(null);
+                          }
+                        }}
+                        className="p-1.5 rounded-full text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        title="영수증 삭제"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReceiptItemsPopup(null)}
+                      className="p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
+
+                {/* 컬럼 헤더: 품목명(하단 수량) / 금액 */}
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] font-bold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/60">
+                  <span className="flex-1 text-left">품목명 / 수량</span>
+                  <span className="shrink-0 text-right">금액</span>
+                </div>
+
+                {/* 품목 리스트 */}
+                <div className="space-y-1.5 my-2">
+                  {displayItems.length === 0 ? (
+                    <p className="text-center text-xs text-gray-400 py-5">등록된 품목이 없습니다.</p>
+                  ) : (
+                    displayItems.map((item, idx) => {
+                      const isTaxExcluded = isNonShoppingCategory(item.category);
+                      const formattedPrice = formatLocalCurrencyPrice(item.priceLocal ?? 0, item.currency || 'USD');
+                      const fullPriceText = `${item.currency || 'USD'} ${formattedPrice}`;
+                      const qtyNumberText = (item.quantity || 1).toLocaleString();
+                      const qtyUnitText =
+                        item.category === 'tobacco'
+                          ? `${qtyNumberText}보루`
+                          : item.category === 'perfume'
+                          ? `${qtyNumberText}병(${(item.perfumeMl || 50).toLocaleString()}ml)`
+                          : item.category === 'liquor'
+                          ? `${qtyNumberText}병(${(item.liquorMl || 750).toLocaleString()}ml)`
+                          : `${qtyNumberText}개`;
+
+                      return (
+                        <div
+                          key={item.id || idx}
+                          className={`p-2.5 rounded-2xl border transition-all ${
+                            item.excludedFromDuty || isTaxExcluded
+                              ? 'bg-gray-50/70 dark:bg-gray-900/40 border-gray-200/70 dark:border-gray-800'
+                              : 'bg-gray-50 dark:bg-gray-900/70 border-gray-100 dark:border-gray-700/70'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            {/* 좌측: 품목명 및 품목명 바로 아래 수량 표시 */}
+                            <div className="flex-1 min-w-0 text-left">
+                              <div className="flex items-start gap-1.5">
+                                {selectedReceiptItemsPopup.allowReceiptEdit && !isTaxExcluded && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExcludeItem(selectedReceiptItemsPopup.receiptId, item.id)}
+                                    className="mt-0.5 text-emerald-600 dark:text-emerald-400 hover:scale-110 transition-transform shrink-0"
+                                    title={item.excludedFromDuty ? '면세 계산에 포함하기' : '면세 계산에서 제외하기'}
+                                  >
+                                    {item.excludedFromDuty ? (
+                                      <Square className="w-4 h-4 text-gray-400" />
+                                    ) : (
+                                      <CheckSquare className="w-4 h-4" />
+                                    )}
+                                  </button>
+                                )}
+
+                                <div
+                                  onClick={() => {
+                                    if (!selectedReceiptItemsPopup.allowReceiptEdit) return;
+                                    setEditingItemData({ receiptId: selectedReceiptItemsPopup.receiptId, item });
+                                    setEditName(item.name);
+                                    setEditCategory(item.category);
+                                    setEditCustomCategoryText(item.customCategoryText || '');
+                                    setEditPriceLocal(formatNumericInputWithCommas(String(item.priceLocal ?? 0)));
+                                    setEditTaxLocal(formatNumericInputWithCommas(String(item.taxLocal ?? 0)));
+                                    setEditCurrency(item.currency);
+                                    setEditQuantity(item.quantity || 1);
+                                    setEditPerfumeMl(item.category === 'liquor' ? (item.liquorMl || 750) : (item.perfumeMl || 50));
+                                  }}
+                                  className={`min-w-0 flex-1 ${
+                                    selectedReceiptItemsPopup.allowReceiptEdit ? 'cursor-pointer group' : ''
+                                  }`}
+                                >
+                                  {/* 1줄: 품목명 */}
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <span
+                                      className={`text-xs sm:text-sm font-extrabold break-keep leading-snug ${
+                                        item.excludedFromDuty
+                                          ? 'line-through text-gray-400 dark:text-gray-500'
+                                          : 'text-gray-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
+                                      }`}
+                                    >
+                                      {item.name}
+                                    </span>
+                                    {selectedReceiptItemsPopup.allowReceiptEdit && (
+                                      <Edit2 className="w-3 h-3 text-gray-400 group-hover:text-emerald-600 shrink-0" />
+                                    )}
+                                  </div>
+
+                                  {/* 2줄(품목명 아래): 수량 및 분류 뱃지 */}
+                                  <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                    <span className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded-md border leading-none whitespace-nowrap ${themeBadgeStyle}`}>
+                                      수량: {qtyUnitText}
+                                    </span>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold border border-gray-200/70 dark:border-gray-700 leading-none whitespace-nowrap">
+                                      {getItemCategoryDisplayLabel(item)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* 우측: 금액 (천만 단위 10,000,000 이상도 절대 잘리지 않도록 충분한 영역 및 반응형 폰트 확보) */}
+                            <div className="shrink-0 text-right flex items-start gap-1.5 pl-1">
+                              <div className="whitespace-nowrap">
+                                <div
+                                  className={`font-black text-gray-900 dark:text-white leading-tight ${
+                                    fullPriceText.length >= 15
+                                      ? 'text-[11.5px] sm:text-xs tracking-tight'
+                                      : 'text-xs sm:text-sm'
+                                  }`}
+                                >
+                                  {fullPriceText}
+                                </div>
+                                <div className="text-[10px] text-gray-400 font-medium mt-0.5 leading-tight">
+                                  ≈ ${(item.priceUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                </div>
+                                {(item.taxLocal ?? 0) > 0 && (
+                                  <div className="text-[10px] text-gray-400 font-medium leading-tight">
+                                    세금: {item.currency} {formatLocalCurrencyPrice(item.taxLocal || 0, item.currency || 'USD')}
+                                  </div>
+                                )}
+                              </div>
+
+                              {selectedReceiptItemsPopup.allowReceiptEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteItemFromReceipt(selectedReceiptItemsPopup.receiptId, item.id)}
+                                  className="text-gray-300 hover:text-rose-500 p-1 transition-colors shrink-0"
+                                  title="품목 삭제"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* 하단 액션 버튼 영역 */}
+                {selectedReceiptItemsPopup.allowReceiptEdit && liveReceipt && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetReceiptForAdd(liveReceipt.id);
+                      setNewItemCurrency(liveReceipt.items[0]?.currency || 'USD');
+                    }}
+                    className="w-full py-2 mb-2 rounded-2xl border border-dashed border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 text-xs font-extrabold flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> 품목 직접 추가
+                  </button>
+                )}
+
                 <button
-                  onClick={() => setSelectedConsumptionDateModal(null)}
-                  className="p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  type="button"
+                  onClick={() => setSelectedReceiptItemsPopup(null)}
+                  className={`w-full py-2.5 rounded-2xl ${themeButtonBg} text-white font-bold text-xs shadow-xs transition-colors`}
                 >
-                  <X className="w-5 h-5" />
+                  확인
                 </button>
               </div>
-
-              {/* 컬럼 헤더: 상점명 / 품목명 / 결제액 */}
-              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/60">
-                <span className="w-[28%] shrink-0 text-left">상점명</span>
-                <span className="flex-1 text-left px-1">품목명</span>
-                <span className="w-[28%] shrink-0 text-right">결제액</span>
-              </div>
-
-              <div className="space-y-1.5 my-1.5">
-                {selectedConsumptionDateModal.items.map(({ storeName, item }, idx) => {
-                  const formattedPrice = formatLocalCurrencyPrice(item.priceLocal ?? 0, item.currency || 'USD');
-                  return (
-                    <div
-                      key={item.id || idx}
-                      className="p-2 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60"
-                    >
-                      <div className="flex items-start justify-between gap-1.5">
-                        {/* 좌측: 상점명 */}
-                        <div className="w-[28%] shrink-0 text-left min-w-0">
-                          <span className="text-xs sm:text-sm font-extrabold text-[#6741ac] dark:text-[#c9b3f9] break-keep leading-tight block">
-                            {cleanStoreName(storeName)}
-                          </span>
-                        </div>
-
-                        {/* 중앙: 품목명 및 수량 */}
-                        <div className="flex-1 min-w-0 px-1 text-left">
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white break-keep leading-tight">
-                              {item.name}
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#f1ecfc] dark:bg-[#332652] text-[#6741ac] dark:text-[#c9b3f9] font-bold border border-[#d6c8f5] dark:border-[#4b3878] leading-none whitespace-nowrap shrink-0">
-                              {item.quantity || 1}
-                              {item.category === 'tobacco'
-                                ? '보루'
-                                : item.category === 'perfume'
-                                ? `병(${item.perfumeMl || 50}ml)`
-                                : item.category === 'liquor'
-                                ? `병(${item.liquorMl || 750}ml)`
-                                : '개'}
-                            </span>
-                          </div>
-                          {item.category === 'etc' && item.customCategoryText && (
-                            <span className="text-[10px] text-gray-500 dark:text-gray-400 font-semibold block mt-0.5">
-                              분류: {getItemCategoryDisplayLabel(item)}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* 우측: 결제액 (천 단위 콤마 표기) */}
-                        <div className="w-[28%] shrink-0 text-right min-w-0 whitespace-nowrap">
-                          <div className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white leading-tight truncate">
-                            {item.currency} {formattedPrice}
-                          </div>
-                          <div className="text-[10px] text-gray-400 font-medium mt-0.5 leading-tight truncate">
-                            ≈ ${(item.priceUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button
-                onClick={() => setSelectedConsumptionDateModal(null)}
-                className="mt-3 w-full py-2.5 rounded-2xl bg-[#724bb7] hover:bg-[#613da3] text-white font-bold text-xs shadow-xs transition-colors"
-              >
-                확인
-              </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Modal: [면세품목별] 2단계 특정 날짜 선택 시 상세 내역 팝업 (상점명 / 품목명 / 결제액 3컬럼 정렬) */}
-      {selectedCategoryDetail && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 overscroll-contain"
-          onClick={() => setSelectedCategoryDetail(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md max-h-[88vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 flex flex-col animate-in fade-in zoom-in-95"
-          >
-            <div
-              className="w-full max-h-[88vh] overflow-y-auto overscroll-contain px-3 py-3.5 modal-scroll touch-pan-y"
-              style={{ WebkitOverflowScrolling: 'touch' }}
-            >
-            <div className="flex justify-between items-center mb-2.5 pb-2 border-b border-gray-100 dark:border-gray-700">
-              <div className="text-left">
-                <span className="text-xs sm:text-sm font-extrabold text-blue-600 dark:text-blue-400 block">
-                  {selectedCategoryDetail.date} · {selectedCategoryDetail.category} 상세내역
-                </span>
-                <h3 className="font-black text-base text-gray-900 dark:text-white mt-0.5">
-                  {selectedCategoryDetail.category} ({selectedCategoryDetail.items.length}건)
-                </h3>
-              </div>
-              <button 
-                onClick={() => setSelectedCategoryDetail(null)}
-                className="p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* 컬럼 헤더: 상점명 / 품목명 / 결제액 */}
-            <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/60">
-              <span className="w-[28%] shrink-0 text-left">상점명</span>
-              <span className="flex-1 text-left px-1">품목명</span>
-              <span className="w-[28%] shrink-0 text-right">결제액</span>
-            </div>
-
-            <div className="space-y-1.5 my-1.5">
-              {selectedCategoryDetail.items.length === 0 ? (
-                <p className="text-center text-xs text-gray-400 py-4">등록된 상품 정보가 없습니다.</p>
-              ) : (
-                selectedCategoryDetail.items.map(({ storeName, item }, idx) => {
-                  const isForeignDecimal = !['KRW', 'JPY', 'VND', 'IDR', 'TWD'].includes(item.currency || 'USD');
-                  const rawPrice = item.priceLocal ?? 0;
-                  const formattedPrice = isForeignDecimal && !Number.isInteger(rawPrice)
-                    ? rawPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                    : rawPrice.toLocaleString();
-
-                  return (
-                    <div 
-                      key={item.id || idx}
-                      className="p-2 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-700/60"
-                    >
-                      {/* 상점명 표시부(28%) / 품목명(나머지 중앙 공간) / 금액 및 세금 표시부(28%, 상점명과 동일 크기) */}
-                      <div className="flex items-start justify-between gap-1.5">
-                        {/* 좌측: 상점명 표시부 (금액 표시부와 동일한 너비 w-[28%]) */}
-                        <div className="w-[28%] shrink-0 text-left min-w-0">
-                          <span className="text-xs sm:text-sm font-extrabold text-blue-600 dark:text-blue-400 break-keep leading-tight block">
-                            {cleanStoreName(storeName)}
-                          </span>
-                        </div>
-
-                        {/* 중앙: 나머지 공간 품목명 및 수량 표시 */}
-                        <div className="flex-1 min-w-0 px-1 text-left">
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white break-keep leading-tight">
-                              {item.name}
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-bold border border-blue-200/50 dark:border-blue-900/40 leading-none whitespace-nowrap shrink-0">
-                              {item.quantity || 1}
-                              {item.category === 'tobacco'
-                                ? '보루'
-                                : item.category === 'perfume'
-                                ? `병(${item.perfumeMl || 50}ml)`
-                                : item.category === 'liquor'
-                                ? `병(${item.liquorMl || 750}ml)`
-                                : '개'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* 우측: 금액 표시부 (상점명 표시부와 동일한 너비 w-[28%]) + 금액 아래 세금 표시부 */}
-                        <div className="w-[28%] shrink-0 text-right min-w-0 whitespace-nowrap">
-                          <div className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white leading-tight truncate">
-                            {item.currency} {formattedPrice}
-                          </div>
-                          <div className="text-[10px] text-gray-400 font-medium mt-0.5 leading-tight truncate">
-                            {item.taxLocal ? `세금: ${item.currency} ${item.taxLocal.toLocaleString()}` : `세금: ${item.currency} 0`}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <button
-              onClick={() => setSelectedCategoryDetail(null)}
-              className="mt-3 w-full py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs"
-            >
-              확인
-            </button>
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal: View Receipt Image */}
       {selectedReceipt && (
@@ -1926,11 +2183,13 @@ export const Screen3List: React.FC = () => {
                       </label>
                       <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                         <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={newItemQuantity}
-                          onChange={(e) => setNewItemQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                          type="text"
+                          inputMode="numeric"
+                          value={newItemQuantity ? newItemQuantity.toLocaleString() : ''}
+                          onChange={(e) => {
+                            const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                            setNewItemQuantity(Number.isNaN(parsed) ? 1 : Math.max(1, parsed));
+                          }}
                           className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                         />
                         <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold ml-1 shrink-0">
@@ -1946,11 +2205,13 @@ export const Screen3List: React.FC = () => {
                       </label>
                       <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                         <input
-                          type="number"
-                          min="1"
-                          step="any"
-                          value={newItemPerfumeMl}
-                          onChange={(e) => setNewItemPerfumeMl(Math.max(1, parseInt(e.target.value) || 0))}
+                          type="text"
+                          inputMode="numeric"
+                          value={newItemPerfumeMl ? newItemPerfumeMl.toLocaleString() : ''}
+                          onChange={(e) => {
+                            const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                            setNewItemPerfumeMl(Number.isNaN(parsed) ? 0 : Math.max(1, parsed));
+                          }}
                           className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                         />
                         <span className="text-[11px] text-blue-600 dark:text-blue-400 font-bold ml-0.5 shrink-0">
@@ -1973,11 +2234,13 @@ export const Screen3List: React.FC = () => {
                         <Minus className="w-3 h-3" />
                       </button>
                       <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={newItemQuantity}
-                        onChange={(e) => setNewItemQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                        type="text"
+                        inputMode="numeric"
+                        value={newItemQuantity ? newItemQuantity.toLocaleString() : ''}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                          setNewItemQuantity(Number.isNaN(parsed) ? 1 : Math.max(1, parsed));
+                        }}
                         className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                       />
                       <button
@@ -2050,11 +2313,11 @@ export const Screen3List: React.FC = () => {
                     결제 금액 *
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
                     placeholder="0"
                     value={newItemPrice}
-                    onChange={(e) => setNewItemPrice(e.target.value)}
+                    onChange={(e) => setNewItemPrice(formatNumericInputWithCommas(e.target.value))}
                     required
                     className="w-full px-3 py-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-bold"
                   />
@@ -2066,11 +2329,11 @@ export const Screen3List: React.FC = () => {
                   현지 세금 { isNonShoppingCategory(newItemCategory) && <span className="text-rose-500 font-normal">(세금 입력 제외 대상)</span> }
                 </label>
                 <input
-                  type="number"
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
                   placeholder={isNonShoppingCategory(newItemCategory) ? "세금 제외 대상 (0원 처리)" : "0"}
                   value={isNonShoppingCategory(newItemCategory) ? '' : newItemTax}
-                  onChange={(e) => setNewItemTax(e.target.value)}
+                  onChange={(e) => setNewItemTax(formatNumericInputWithCommas(e.target.value))}
                   disabled={isNonShoppingCategory(newItemCategory)}
                   className={`w-full px-3 py-2 rounded-xl border ${
                     isNonShoppingCategory(newItemCategory)
@@ -2150,12 +2413,12 @@ export const Screen3List: React.FC = () => {
                     return;
                   }
                 }
-                if (!editPriceLocal || parseFloat(editPriceLocal) <= 0) {
+                const price = parseNumericFromFormatted(editPriceLocal);
+                if (!editPriceLocal || price <= 0) {
                   showToast('결제 금액을 올바르게 입력해 주세요!');
                   return;
                 }
 
-                const price = parseFloat(editPriceLocal) || 0;
                 const isTaxExcludedCategory = isNonShoppingCategory(editCategory);
                 const priceUSD = convertCurrencyToUSD(price, editCurrency);
 
@@ -2179,7 +2442,7 @@ export const Screen3List: React.FC = () => {
                   liquorMl: liquorMlVal,
                   tobaccoPacks: isTobacco ? (q * 10) : undefined,
                   perfumeMl: perfumeVal,
-                  taxLocal: isTaxExcludedCategory ? 0 : (parseFloat(editTaxLocal) || 0),
+                  taxLocal: isTaxExcludedCategory ? 0 : parseNumericFromFormatted(editTaxLocal),
                 };
 
                 updateItemInReceipt(editingItemData.receiptId, updated);
@@ -2279,11 +2542,13 @@ export const Screen3List: React.FC = () => {
                       </label>
                       <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                         <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={editQuantity}
-                          onChange={(e) => setEditQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                          type="text"
+                          inputMode="numeric"
+                          value={editQuantity ? editQuantity.toLocaleString() : ''}
+                          onChange={(e) => {
+                            const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                            setEditQuantity(Number.isNaN(parsed) ? 1 : Math.max(1, parsed));
+                          }}
                           className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                         />
                         <span className="text-[11px] text-gray-500 dark:text-gray-400 font-bold ml-1 shrink-0">
@@ -2299,11 +2564,13 @@ export const Screen3List: React.FC = () => {
                       </label>
                       <div className="flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-2 py-2">
                         <input
-                          type="number"
-                          min="1"
-                          step="any"
-                          value={editPerfumeMl}
-                          onChange={(e) => setEditPerfumeMl(Math.max(1, parseInt(e.target.value) || 0))}
+                          type="text"
+                          inputMode="numeric"
+                          value={editPerfumeMl ? editPerfumeMl.toLocaleString() : ''}
+                          onChange={(e) => {
+                            const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                            setEditPerfumeMl(Number.isNaN(parsed) ? 0 : Math.max(1, parsed));
+                          }}
                           className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                         />
                         <span className="text-[11px] text-blue-600 dark:text-blue-400 font-bold ml-0.5 shrink-0">
@@ -2326,11 +2593,13 @@ export const Screen3List: React.FC = () => {
                         <Minus className="w-3 h-3" />
                       </button>
                       <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={editQuantity}
-                        onChange={(e) => setEditQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                        type="text"
+                        inputMode="numeric"
+                        value={editQuantity ? editQuantity.toLocaleString() : ''}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value.replace(/,/g, ''), 10);
+                          setEditQuantity(Number.isNaN(parsed) ? 1 : Math.max(1, parsed));
+                        }}
                         className="w-full text-center bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none min-w-0"
                       />
                       <button
@@ -2403,10 +2672,10 @@ export const Screen3List: React.FC = () => {
                     결제 금액 *
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
                     value={editPriceLocal}
-                    onChange={(e) => setEditPriceLocal(e.target.value)}
+                    onChange={(e) => setEditPriceLocal(formatNumericInputWithCommas(e.target.value))}
                     required
                     className="w-full px-3 py-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-bold"
                   />
@@ -2418,11 +2687,11 @@ export const Screen3List: React.FC = () => {
                   현지 세금 { isNonShoppingCategory(editCategory) && <span className="text-rose-500 font-normal">(세금 입력 제외 대상)</span> }
                 </label>
                 <input
-                  type="number"
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
                   placeholder={isNonShoppingCategory(editCategory) ? "세금 제외 대상 (0원 처리)" : "0"}
                   value={isNonShoppingCategory(editCategory) ? '' : editTaxLocal}
-                  onChange={(e) => setEditTaxLocal(e.target.value)}
+                  onChange={(e) => setEditTaxLocal(formatNumericInputWithCommas(e.target.value))}
                   disabled={isNonShoppingCategory(editCategory)}
                   className={`w-full px-3 py-2 rounded-xl border ${
                     isNonShoppingCategory(editCategory)

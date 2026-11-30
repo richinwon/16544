@@ -389,7 +389,7 @@ export const Screen4Report: React.FC = () => {
               <Wine className={`w-4 h-4 mx-auto mb-0.5 ${duty.liquor.isOver ? 'text-rose-500' : 'text-gray-600 dark:text-gray-300'}`} />
               <p className="text-xs font-extrabold text-gray-900 dark:text-white">주류</p>
               <p className="text-xs sm:text-sm font-black text-gray-900 dark:text-white mt-0.5 leading-tight truncate">
-                {duty.liquor.totalBottles}병 ({duty.liquor.totalMl}mL)
+                {duty.liquor.totalBottles.toLocaleString()}병 ({duty.liquor.totalMl.toLocaleString()}mL)
               </p>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 font-bold truncate">
                 ${formatUSD(duty.liquor.totalUSD)}
@@ -413,10 +413,10 @@ export const Screen4Report: React.FC = () => {
               <Cigarette className={`w-4 h-4 mx-auto mb-0.5 ${duty.tobacco.isOver ? 'text-rose-500' : 'text-gray-600 dark:text-gray-300'}`} />
               <p className="text-xs font-extrabold text-gray-900 dark:text-white">담배</p>
               <p className="text-xs sm:text-sm font-black text-gray-900 dark:text-white mt-0.5 leading-tight truncate">
-                {duty.tobacco.cartons}보루
+                {duty.tobacco.cartons.toLocaleString()}보루
               </p>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 font-bold truncate">
-                {duty.tobacco.totalSticks}개비
+                {duty.tobacco.totalSticks.toLocaleString()}개비
               </p>
               <span className={`inline-block mt-1 text-[10.5px] font-bold px-1.5 py-0.2 rounded ${
                 duty.tobacco.isOver 
@@ -437,7 +437,7 @@ export const Screen4Report: React.FC = () => {
               <Sparkles className={`w-4 h-4 mx-auto mb-0.5 ${duty.perfume.isOver ? 'text-rose-500' : 'text-gray-600 dark:text-gray-300'}`} />
               <p className="text-xs font-extrabold text-gray-900 dark:text-white">향수</p>
               <p className="text-xs sm:text-sm font-black text-gray-900 dark:text-white mt-0.5 leading-tight truncate">
-                {duty.perfume.totalMl}mL
+                {duty.perfume.totalMl.toLocaleString()}mL
               </p>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 font-bold truncate">
                 별도한도
@@ -509,13 +509,13 @@ export const Screen4Report: React.FC = () => {
                   ≈ ${formatUSD(duty.voluntaryTaxUSD)}
                 </p>
               </div>
-              <div className="text-[11px] sm:text-xs font-bold text-blue-600 dark:text-blue-400 pt-1 border-t border-blue-200/50 dark:border-blue-900/50 whitespace-nowrap tracking-tight">
+              <div className="text-xs sm:text-[13px] font-bold text-blue-600 dark:text-blue-400 pt-1 border-t border-blue-200/50 dark:border-blue-900/50 whitespace-nowrap tracking-tighter">
                 {`감면액 -${duty.voluntaryDiscountKRW.toLocaleString()}원 반영`}
               </div>
             </div>
 
             {/* Box B: 미신고 적발 시 (40% 가산세) */}
-            <div className="p-2.5 sm:p-3 rounded-2xl bg-gradient-to-b from-rose-50/80 to-red-50/40 dark:from-rose-950/40 dark:to-red-950/20 border border-rose-200/80 dark:border-rose-900 space-y-1.5 min-w-0">
+            <div className="px-2 py-2.5 sm:p-3 rounded-2xl bg-gradient-to-b from-rose-50/80 to-red-50/40 dark:from-rose-950/40 dark:to-red-950/20 border border-rose-200/80 dark:border-rose-900 space-y-1.5 min-w-0">
               <div className="flex items-center gap-1 text-rose-700 dark:text-rose-300">
                 <AlertOctagon className="w-4 h-4 text-rose-600 dark:text-rose-400 flex-shrink-0" />
                 <span className="text-xs sm:text-sm font-extrabold truncate">미신고 적발 시</span>
@@ -532,7 +532,7 @@ export const Screen4Report: React.FC = () => {
                   ≈ ${formatUSD(duty.unreportedPenaltyTaxUSD)}
                 </p>
               </div>
-              <div className="text-xs sm:text-[13px] font-bold text-rose-600 dark:text-rose-400 pt-1 border-t border-rose-200/50 dark:border-rose-900/50 truncate">
+              <div className="text-xs sm:text-[13px] font-bold text-rose-600 dark:text-rose-400 pt-1 border-t border-rose-200/50 dark:border-rose-900/50 whitespace-nowrap tracking-tighter">
                 가산세 +{duty.penaltySurchargeKRW.toLocaleString()}원 포함
               </div>
             </div>
