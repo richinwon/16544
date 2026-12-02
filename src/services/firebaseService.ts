@@ -100,7 +100,7 @@ export async function updateFirebaseSubscription(
   }
 }
 
-// 영수증 저장 기간: 최초 저장일(생성일, createdAt)로부터 30일 보관 (30일 경과 시 자동 삭제)
+// 영수증/폴더 저장 기간: 폴더 내 최초 영수증 저장일(createdAt)로부터 30일 보관 (30일 경과 시 폴더 및 잔여 영수증 전체 자동 삭제)
 export const RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function isReceiptExpired(receipt: Receipt, now: number = Date.now()): boolean {
@@ -115,33 +115,135 @@ export function isReceiptExpired(receipt: Receipt, now: number = Date.now()): bo
   return false;
 }
 
-// 3. 유저의 전체 영수증 목록 로드 (최초 저장일로부터 30일 경과한 만료 데이터 자동 삭제)
+/**
+ * 폴더별 최초 영수증 저장일(createdAt)을 기준으로 30일이 경과한 폴더와
+ * 그 폴더 내 모든 영수증을 만료 대상(expired)으로 분류합니다.
+ */
+export function filterExpiredFolders(
+  receiptList: Receipt[],
+  now: number = Date.now(),
+  folderCreatedAtMap?: Record<string, number>
+): {
+  activeReceipts: Receipt[];
+  expiredReceipts: Receipt[];
+  expiredFolderNames: string[];
+  updatedFolderCreatedAt: Record<string, number>;
+} {
+  const folderEarliestMap: Record<string, number> = { ...(folderCreatedAtMap || {}) };
+
+  receiptList.forEach((r) => {
+    if (!r || r.id === 'sample-receipt-1' || !r.folderName) return;
+    const ts =
+      typeof r.createdAt === 'number' && r.createdAt > 0
+        ? r.createdAt
+        : typeof r.expiresAt === 'number'
+        ? r.expiresAt - RECEIPT_RETENTION_MS
+        : 0;
+    if (ts > 0) {
+      if (!folderEarliestMap[r.folderName] || ts < folderEarliestMap[r.folderName]) {
+        folderEarliestMap[r.folderName] = ts;
+      }
+    }
+  });
+
+  const expiredFolderSet = new Set<string>();
+  Object.entries(folderEarliestMap).forEach(([folderName, firstSavedAt]) => {
+    if (typeof firstSavedAt === 'number' && firstSavedAt > 0 && now - firstSavedAt > RECEIPT_RETENTION_MS) {
+      expiredFolderSet.add(folderName);
+    }
+  });
+
+  const activeReceipts: Receipt[] = [];
+  const expiredReceipts: Receipt[] = [];
+
+  receiptList.forEach((r) => {
+    if (!r) return;
+    if (r.id === 'sample-receipt-1') {
+      activeReceipts.push(r);
+      return;
+    }
+    if ((r.folderName && expiredFolderSet.has(r.folderName)) || isReceiptExpired(r, now)) {
+      if (r.folderName) expiredFolderSet.add(r.folderName);
+      expiredReceipts.push(r);
+    } else {
+      activeReceipts.push(r);
+    }
+  });
+
+  const updatedFolderCreatedAt: Record<string, number> = {};
+  Object.entries(folderEarliestMap).forEach(([folderName, ts]) => {
+    if (!expiredFolderSet.has(folderName)) {
+      updatedFolderCreatedAt[folderName] = ts;
+    }
+  });
+
+  return {
+    activeReceipts,
+    expiredReceipts,
+    expiredFolderNames: Array.from(expiredFolderSet),
+    updatedFolderCreatedAt,
+  };
+}
+
+// 폴더별 최초 저장일 메타데이터 동기화
+export async function saveFirebaseFolderCreatedAt(
+  username: string,
+  folderCreatedAt: Record<string, number>
+): Promise<boolean> {
+  if (!isFirebaseConfigured || !db || !username) return false;
+  try {
+    const userDocRef = doc(db, 'users', username);
+    await setDoc(userDocRef, { folderCreatedAt, updatedAt: Date.now() }, { merge: true });
+    return true;
+  } catch (err) {
+    console.error('Failed to sync folderCreatedAt to Firebase:', err);
+    return false;
+  }
+}
+
+// 3. 유저의 전체 영수증 목록 로드 (폴더별 최초 영수증 저장일로부터 30일 경과한 폴더 및 영수증 자동 삭제)
 export async function loadFirebaseReceipts(username: string): Promise<Receipt[]> {
   if (!isFirebaseConfigured || !db || !username) return [];
   try {
+    const userDocRef = doc(db, 'users', username);
+    const userSnap = await withTimeout(getDoc(userDocRef), 1500, null);
+    const remoteFolderCreatedAt: Record<string, number> =
+      userSnap && userSnap.exists() && userSnap.data()?.folderCreatedAt
+        ? (userSnap.data().folderCreatedAt as Record<string, number>)
+        : {};
+
     const receiptsColRef = collection(db, 'users', username, 'receipts');
     const snap = await getDocs(receiptsColRef);
-    const list: Receipt[] = [];
-    const expiredDeletions: Promise<void>[] = [];
-    const now = Date.now();
+    const allReceipts: Receipt[] = [];
+    const docRefById = new Map<string, any>();
 
     snap.forEach((d) => {
       const data = d.data() as Receipt;
-      if (isReceiptExpired(data, now)) {
-        expiredDeletions.push(deleteDoc(d.ref));
-      } else {
-        list.push(data);
-      }
+      allReceipts.push(data);
+      docRefById.set(data.id || d.id, d.ref);
     });
 
-    if (expiredDeletions.length > 0) {
+    const now = Date.now();
+    const { activeReceipts, expiredReceipts, expiredFolderNames, updatedFolderCreatedAt } =
+      filterExpiredFolders(allReceipts, now, remoteFolderCreatedAt);
+
+    if (expiredReceipts.length > 0) {
+      const expiredDeletions = expiredReceipts
+        .map((r) => docRefById.get(r.id))
+        .filter(Boolean)
+        .map((ref) => deleteDoc(ref));
+
       Promise.all(expiredDeletions).catch((err) =>
-        console.warn('Failed to auto-purge expired receipts from Firebase:', err)
+        console.warn('Failed to auto-purge expired folder receipts from Firebase:', err)
       );
     }
 
+    if (expiredFolderNames.length > 0) {
+      saveFirebaseFolderCreatedAt(username, updatedFolderCreatedAt).catch(() => {});
+    }
+
     // 최신순 정렬
-    return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return activeReceipts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   } catch (err) {
     console.error('Failed to load receipts from Firebase:', err);
     return [];
@@ -185,6 +287,59 @@ export async function deleteFirebaseReceipt(username: string, receiptId: string)
     return true;
   } catch (err) {
     console.error('Failed to delete receipt from Firebase:', err);
+    return false;
+  }
+}
+
+// 5-1. 특정 폴더 및 폴더 내 모든 영수증 삭제
+export async function deleteFirebaseFolder(
+  username: string,
+  folderName: string,
+  knownReceiptIds: string[] = []
+): Promise<boolean> {
+  if (!isFirebaseConfigured || !db || !username || !folderName) return false;
+  try {
+    const receiptsColRef = collection(db, 'users', username, 'receipts');
+    const snap = await withTimeout(getDocs(receiptsColRef), 2500, null);
+    const idSet = new Set(knownReceiptIds);
+    const deletions: Promise<void>[] = [];
+
+    if (snap) {
+      snap.forEach((d) => {
+        const data = d.data() as Receipt;
+        if (data?.folderName === folderName || idSet.has(d.id) || (data?.id && idSet.has(data.id))) {
+          deletions.push(deleteDoc(d.ref));
+          idSet.delete(d.id);
+          if (data?.id) idSet.delete(data.id);
+        }
+      });
+    }
+
+    // 스캔에서 놓쳤거나 타임아웃된 경우 알려진 ID도 직접 삭제 시도
+    idSet.forEach((rid) => {
+      if (rid && rid !== 'sample-receipt-1') {
+        deletions.push(deleteDoc(doc(db!, 'users', username, 'receipts', rid)));
+      }
+    });
+
+    if (deletions.length > 0) {
+      await Promise.all(deletions);
+    }
+
+    // 유저 문서의 folderCreatedAt 메타데이터에서도 해당 폴더 제거
+    const userDocRef = doc(db, 'users', username);
+    const userSnap = await withTimeout(getDoc(userDocRef), 1500, null);
+    if (userSnap && userSnap.exists() && userSnap.data()?.folderCreatedAt) {
+      const nextMap = { ...(userSnap.data().folderCreatedAt as Record<string, number>) };
+      if (folderName in nextMap) {
+        delete nextMap[folderName];
+        await setDoc(userDocRef, { folderCreatedAt: nextMap, updatedAt: Date.now() }, { merge: true });
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.error('Failed to delete folder from Firebase:', err);
     return false;
   }
 }

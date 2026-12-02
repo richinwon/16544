@@ -313,43 +313,44 @@ export const Screen4Report: React.FC = () => {
         </h2>
       </div>
 
-      {/* Top Travel Folder Selection Box */}
-      <div className="flex items-center justify-start">
-        <FolderSelect />
-      </div>
-
       {/* Printable Report Container Area */}
       <div ref={reportRef} className="space-y-4 bg-transparent">
         
-        {/* Card 1: Duty Free Limit Progress Card */}
-        <div className="bg-white dark:bg-gray-800 rounded-3xl p-3.5 sm:p-4 border border-gray-100 dark:border-gray-700 shadow-xs space-y-2.5">
-          <div className="flex justify-between items-start gap-2">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-[13px] sm:text-sm font-extrabold text-gray-800 dark:text-gray-100 block">일반 면세한도 현황</h3>
-              <div className="flex items-baseline gap-1.5 mt-1 whitespace-nowrap overflow-visible">
-                <span className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
-                  ${formatUSD(duty.totalGeneralUSD)}
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-gray-400 dark:text-gray-500 whitespace-nowrap tracking-normal">
-                  / $800.00
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                ≈ 약 {Math.round(duty.totalGeneralUSD * krwRate).toLocaleString()}원
-              </p>
+        {/* Card 1: Duty Free Limit Progress Card (홈화면 현황박스와 동일한 크기로 확대 및 내부 상단 폴더 선택박스 배치) */}
+        <div className="relative bg-white dark:bg-gray-800 rounded-3xl p-4 sm:p-5 min-h-[224px] sm:min-h-[234px] border border-gray-100 dark:border-gray-700 shadow-xs flex flex-col justify-between">
+          {/* 상단 바: 좌측 폴더 선택박스 / 우측 면세 상태 배지 */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center min-w-0">
+              <FolderSelect useYellowFolderIcon={true} />
             </div>
 
-            <div className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0 ${
+            <div className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0 whitespace-nowrap ${
               duty.isOverLimit 
                 ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400' 
                 : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
             }`}>
-              {duty.isOverLimit ? <ShieldAlert className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-              {duty.isOverLimit ? '한도 초과 (과세 대상)' : '면세 범위 내 안전'}
+              {duty.isOverLimit ? <ShieldAlert className="w-3.5 h-3.5 shrink-0" /> : <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
+              <span>{duty.isOverLimit ? '한도 초과 (과세 대상)' : '면세 범위 내 안전'}</span>
             </div>
           </div>
 
-          {/* Visual Progress Bar */}
+          {/* 중앙 금액 현황 */}
+          <div className="py-2">
+            <h3 className="text-[13px] sm:text-sm font-extrabold text-gray-800 dark:text-gray-100 block">일반 면세한도 현황</h3>
+            <div className="flex items-baseline gap-1.5 mt-1 whitespace-nowrap overflow-visible">
+              <span className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
+                ${formatUSD(duty.totalGeneralUSD)}
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-gray-400 dark:text-gray-500 whitespace-nowrap tracking-normal">
+                / $800.00
+              </span>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              ≈ 약 {Math.round(duty.totalGeneralUSD * krwRate).toLocaleString()}원
+            </p>
+          </div>
+
+          {/* 하단 Visual Progress Bar */}
           <div>
             <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-3 overflow-hidden p-0.5">
               <div 
@@ -361,7 +362,7 @@ export const Screen4Report: React.FC = () => {
                 style={{ width: `${percentUsed}%` }}
               />
             </div>
-            <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium">
+            <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1.5 font-medium">
               <span>{rawPercent}%</span>
               <span className="font-bold">
                 {duty.isOverLimit 

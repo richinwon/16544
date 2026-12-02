@@ -269,6 +269,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
     setManualCity('');
     setManualStore('');
     setManualItemName('');
+    setManualCustomCategoryText('');
     setManualPriceLocal('');
     setManualTaxLocal('');
     setManualQuantity(1);

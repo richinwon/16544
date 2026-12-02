@@ -303,7 +303,7 @@ export const Screen2Camera: React.FC = () => {
           onClick={() => setCurrentScreen(1)}
           className="absolute left-0 top-1 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
         >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 뒤로가기
+          <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
         </button>
         <h2 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
           <Camera className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />

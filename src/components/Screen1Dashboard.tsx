@@ -131,7 +131,7 @@ export const Screen1Dashboard: React.FC = () => {
         {/* Top bar inside box: 좌측 폴더선택 박스는 왼쪽으로, 우측 초과금액/톱니바퀴는 오른쪽 끝으로 여백 내 배치 */}
         <div className="flex justify-between items-center mb-3 -mx-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <FolderSelect />
+            <FolderSelect useYellowFolderIcon={true} />
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 pl-1">

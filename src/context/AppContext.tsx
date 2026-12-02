@@ -3,11 +3,14 @@ import type { Receipt, ProductItem, ExchangeRates } from '../types';
 import { 
   loadFirebaseReceipts, 
   saveFirebaseReceipt, 
-  deleteFirebaseReceipt, 
+  deleteFirebaseReceipt,
+  deleteFirebaseFolder,
   getFirebaseUserCredential, 
   updateFirebaseSubscription,
   deleteFirebaseUserAccount,
   isReceiptExpired,
+  filterExpiredFolders,
+  saveFirebaseFolderCreatedAt,
   RECEIPT_RETENTION_MS
 } from '../services/firebaseService';
 import { isFirebaseConfigured } from '../firebase';
@@ -26,6 +29,7 @@ interface AppContextType {
   addReceipt: (receipt: Receipt) => void;
   updateReceipt: (receipt: Receipt) => void;
   deleteReceipt: (id: string) => void;
+  deleteFolder: (folderName: string) => void;
   addItemToReceipt: (receiptId: string, item: ProductItem) => void;
   updateItemInReceipt: (receiptId: string, item: ProductItem) => void;
   toggleExcludeItem: (receiptId: string, itemId: string) => void;
@@ -113,22 +117,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved ? JSON.parse(saved) : DEFAULT_RATES;
   });
 
+  const loadLocalFolderCreatedAt = (): Record<string, number> => {
+    try {
+      const raw = localStorage.getItem('dutyfree_folder_created_at');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const persistLocalFolderCreatedAt = (map: Record<string, number>) => {
+    try {
+      localStorage.setItem('dutyfree_folder_created_at', JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  };
+
   const [receipts, setReceipts] = useState<Receipt[]>(() => {
     const saved = localStorage.getItem('dutyfree_receipts');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         const now = Date.now();
-        // 촬영일로부터 30일이 경과한 영수증은 자동 필터링(삭제)
-        const activeList = (Array.isArray(parsed) ? parsed : []).filter(
-          (r: any) => !isReceiptExpired(r, now)
-        );
-        // Ensure every receipt has a folderName and cleaned storeName
-        return activeList.map((r: any) => ({
+        const normalizedList: Receipt[] = (Array.isArray(parsed) ? parsed : []).map((r: any) => ({
           ...r,
           storeName: cleanStoreName(r.storeName),
           folderName: r.folderName || generateFolderName(r.date, r.country || '일본', r.city || '도쿄')
         }));
+        // 폴더별 최초 영수증 저장일로부터 30일이 경과한 폴더 및 영수증 자동 필터링(삭제)
+        const { activeReceipts, updatedFolderCreatedAt } = filterExpiredFolders(
+          normalizedList,
+          now,
+          loadLocalFolderCreatedAt()
+        );
+        persistLocalFolderCreatedAt(updatedFolderCreatedAt);
+        return activeReceipts;
       } catch (e) {
         console.error(e);
       }
@@ -264,7 +288,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Firebase 연결 시 유저 변경 시 Firestore에서 영수증 및 구독/카운트 로드
   useEffect(() => {
     if (username && isFirebaseConfigured) {
-      // 1. 영수증 로드 (로컬에 방금 저장된 영수증이 누락되지 않도록 병합 및 30일 경과 영수증 자동 삭제)
+      // 1. 영수증 로드 (로컬에 방금 저장된 영수증이 누락되지 않도록 병합 및 폴더 최초 저장일 기준 30일 경과 폴더 자동 삭제)
       loadFirebaseReceipts(username).then((remoteReceipts: Receipt[]) => {
         const now = Date.now();
         if (remoteReceipts && remoteReceipts.length > 0) {
@@ -273,18 +297,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const unsyncedLocal = prev.filter(
               r => !remoteIds.has(r.id) && r.id !== 'sample-receipt-1' && !isReceiptExpired(r, now)
             );
-            unsyncedLocal.forEach(r => saveFirebaseReceipt(username, r));
-            const merged = [...unsyncedLocal, ...remoteReceipts]
-              .filter(r => !isReceiptExpired(r, now))
-              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-            persistReceiptsSafely(merged);
-            return merged;
+            const combined = [...unsyncedLocal, ...remoteReceipts];
+            const { activeReceipts, expiredReceipts, expiredFolderNames, updatedFolderCreatedAt } =
+              filterExpiredFolders(combined, now, loadLocalFolderCreatedAt());
+
+            persistLocalFolderCreatedAt(updatedFolderCreatedAt);
+            const activeIds = new Set(activeReceipts.map(r => r.id));
+            unsyncedLocal
+              .filter(r => activeIds.has(r.id))
+              .forEach(r => saveFirebaseReceipt(username, r));
+
+            if (expiredReceipts.length > 0 || expiredFolderNames.length > 0) {
+              expiredFolderNames.forEach((fn) => {
+                const ids = expiredReceipts.filter(r => r.folderName === fn).map(r => r.id);
+                deleteFirebaseFolder(username, fn, ids);
+              });
+            }
+
+            const sorted = activeReceipts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            persistReceiptsSafely(sorted);
+            return sorted;
           });
         } else if (receipts.length > 0) {
-          // 로컬 영수증이 있으면 만료되지 않은 항목만 Firebase 업로드 동기화
-          receipts
-            .filter(r => !isReceiptExpired(r, now))
-            .forEach(r => saveFirebaseReceipt(username, r));
+          // 로컬 영수증이 있으면 만료되지 않은 폴더의 항목만 Firebase 업로드 동기화
+          const { activeReceipts, expiredReceipts, expiredFolderNames, updatedFolderCreatedAt } =
+            filterExpiredFolders(receipts, now, loadLocalFolderCreatedAt());
+          persistLocalFolderCreatedAt(updatedFolderCreatedAt);
+          if (expiredReceipts.length > 0 || expiredFolderNames.length > 0) {
+            setReceipts(activeReceipts);
+            persistReceiptsSafely(activeReceipts);
+            expiredFolderNames.forEach((fn) => {
+              const ids = expiredReceipts.filter(r => r.folderName === fn).map(r => r.id);
+              deleteFirebaseFolder(username, fn, ids);
+            });
+          }
+          activeReceipts.forEach(r => saveFirebaseReceipt(username, r));
         }
       });
 
@@ -414,6 +461,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // 30일 경과 폴더 주기적 자동 삭제 체크 (앱 실행 중에도 최초 저장일 기준 30일 경과 시 로컬 및 Firebase에서 삭제)
+  useEffect(() => {
+    const purgeExpiredFolders = () => {
+      const now = Date.now();
+      setReceipts((prev) => {
+        const { activeReceipts, expiredReceipts, expiredFolderNames, updatedFolderCreatedAt } =
+          filterExpiredFolders(prev, now, loadLocalFolderCreatedAt());
+        if (expiredReceipts.length === 0 && expiredFolderNames.length === 0) {
+          return prev;
+        }
+        persistLocalFolderCreatedAt(updatedFolderCreatedAt);
+        persistReceiptsSafely(activeReceipts);
+        if (username && isFirebaseConfigured) {
+          expiredFolderNames.forEach((fn) => {
+            const ids = expiredReceipts.filter((r) => r.folderName === fn).map((r) => r.id);
+            deleteFirebaseFolder(username, fn, ids);
+          });
+        }
+        return activeReceipts;
+      });
+    };
+
+    const intervalId = window.setInterval(purgeExpiredFolders, 60 * 60 * 1000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        purgeExpiredFolders();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [username]);
+
   const addReceipt = (receipt: Receipt) => {
     const createdAt = (typeof receipt.createdAt === 'number' && receipt.createdAt > 0) ? receipt.createdAt : Date.now();
     const receiptWithExpiry: Receipt = {
@@ -421,6 +503,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt,
       expiresAt: createdAt + RECEIPT_RETENTION_MS,
     };
+    if (receiptWithExpiry.folderName) {
+      const folderMap = loadLocalFolderCreatedAt();
+      if (!folderMap[receiptWithExpiry.folderName] || createdAt < folderMap[receiptWithExpiry.folderName]) {
+        folderMap[receiptWithExpiry.folderName] = createdAt;
+        persistLocalFolderCreatedAt(folderMap);
+        if (username && isFirebaseConfigured) {
+          saveFirebaseFolderCreatedAt(username, folderMap);
+        }
+      }
+    }
     setReceipts(prev => {
       const updated = [receiptWithExpiry, ...prev];
       persistReceiptsSafely(updated);
@@ -454,6 +546,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     if (username && isFirebaseConfigured) {
       deleteFirebaseReceipt(username, id);
+    }
+  };
+
+  const deleteFolder = (folderName: string) => {
+    if (!folderName) return;
+    const matchingIds = receipts
+      .filter((r) => r.folderName === folderName)
+      .map((r) => r.id);
+
+    setReceipts((prev) => {
+      const next = prev.filter((r) => r.folderName !== folderName);
+      persistReceiptsSafely(next);
+      return next;
+    });
+
+    const folderMap = loadLocalFolderCreatedAt();
+    if (folderName in folderMap) {
+      delete folderMap[folderName];
+      persistLocalFolderCreatedAt(folderMap);
+    }
+
+    if (selectedFolder === folderName) {
+      const remaining = folders.filter((f) => f !== folderName);
+      const nextFolder = remaining[0] || '';
+      setSelectedFolderState(nextFolder);
+      if (nextFolder) {
+        localStorage.setItem('dutyfree_selected_folder', nextFolder);
+      } else {
+        localStorage.removeItem('dutyfree_selected_folder');
+      }
+    }
+
+    if (username && isFirebaseConfigured) {
+      deleteFirebaseFolder(username, folderName, matchingIds);
     }
   };
 
@@ -535,6 +661,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addReceipt,
         updateReceipt,
         deleteReceipt,
+        deleteFolder,
         addItemToReceipt,
         updateItemInReceipt,
         toggleExcludeItem,

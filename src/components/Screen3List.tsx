@@ -38,7 +38,8 @@ import {
   MoreHorizontal,
   Image as ImageIcon,
   CheckSquare,
-  Square
+  Square,
+  Upload
 } from 'lucide-react';
 
 // 국가별 사후환급 신청 가능한 최소 한도 금액 기준 (14개국 공식 기준)
@@ -135,74 +136,124 @@ export const Screen3List: React.FC = () => {
   // 영수증 추가 버튼 클릭 시 촬영 / 수기 등록 선택 옵션 모달
   const [showAddReceiptChoiceModal, setShowAddReceiptChoiceModal] = useState(false);
   const directCameraInputRef = useRef<HTMLInputElement>(null);
+  const directMultiFileInputRef = useRef<HTMLInputElement>(null);
   const [isDirectAnalyzing, setIsDirectAnalyzing] = useState(false);
+  const [directAnalyzeStatus, setDirectAnalyzeStatus] = useState('AI가 영수증을 분석 중입니다...');
 
-  const handleDirectCameraCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const processDirectReceiptFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const totalFiles = files.length;
+    let successCount = 0;
+    let failCount = 0;
+    let hasNotReceiptError = false;
+    let lastFolderName = selectedFolder;
 
     try {
       setIsDirectAnalyzing(true);
-      const imgSrc = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => resolve(ev.target?.result as string);
-        reader.onerror = () => reject(new Error('FILE_READ_ERROR'));
-        reader.readAsDataURL(file);
-      });
 
-      const parsed = await recognizeReceipt(imgSrc);
-      if (
-        !parsed ||
-        parsed.classification !== 'RECEIPT' ||
-        !parsed.storeName ||
-        !parsed.totalLocal ||
-        parsed.totalLocal <= 0 ||
-        !Array.isArray(parsed.items) ||
-        parsed.items.length === 0
-      ) {
-        throw new Error('NOT_RECEIPT_IMAGE');
+      for (let idx = 0; idx < totalFiles; idx++) {
+        const file = files[idx];
+        setDirectAnalyzeStatus(
+          totalFiles > 1
+            ? `AI가 영수증을 분석 중입니다... (${idx + 1}/${totalFiles})`
+            : 'AI가 영수증을 분석 중입니다...'
+        );
+
+        try {
+          const imgSrc = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => resolve(ev.target?.result as string);
+            reader.onerror = () => reject(new Error('FILE_READ_ERROR'));
+            reader.readAsDataURL(file);
+          });
+
+          const parsed = await recognizeReceipt(imgSrc);
+          if (
+            !parsed ||
+            parsed.classification !== 'RECEIPT' ||
+            !parsed.storeName ||
+            !parsed.totalLocal ||
+            parsed.totalLocal <= 0 ||
+            !Array.isArray(parsed.items) ||
+            parsed.items.length === 0
+          ) {
+            throw new Error('NOT_RECEIPT_IMAGE');
+          }
+
+          const totalUSD = parsed.items.reduce((sum, item) => sum + (Number(item.priceUSD) || 0), 0);
+          if (!Number.isFinite(totalUSD) || totalUSD <= 0) {
+            throw new Error('NOT_RECEIPT_IMAGE');
+          }
+
+          const compactThumbnail = await compressReceiptThumbnail(imgSrc);
+          const parsedFolder = parseFolderName(selectedFolder);
+          const targetCountry = tripCountry || parsedFolder.country || '일본';
+          const targetCity = tripCity || parsedFolder.city || '도쿄';
+          const targetDate = tripDate || parsed.date || new Date().toISOString().split('T')[0];
+          const targetFolderName = selectedFolder || generateFolderName(targetDate, targetCountry, targetCity);
+          lastFolderName = targetFolderName;
+
+          const newReceipt: Receipt = {
+            id: 'receipt-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).substring(2, 7),
+            date: targetDate,
+            country: targetCountry,
+            city: targetCity,
+            folderName: targetFolderName,
+            storeName: cleanStoreName(parsed.storeName),
+            imageUrl: compactThumbnail,
+            inputType: 'ai',
+            items: parsed.items,
+            totalUSD: Math.round(totalUSD * 100) / 100,
+            createdAt: Date.now() + idx,
+          };
+
+          addReceipt(newReceipt);
+          successCount += 1;
+        } catch (err: any) {
+          failCount += 1;
+          const errMsg = String(err?.message || '');
+          if (errMsg === 'NOT_RECEIPT_IMAGE' || errMsg === 'RECEIPT_RECOGNITION_FAILED') {
+            hasNotReceiptError = true;
+          }
+        }
       }
 
-      const totalUSD = parsed.items.reduce((sum, item) => sum + (Number(item.priceUSD) || 0), 0);
-      if (!Number.isFinite(totalUSD) || totalUSD <= 0) {
-        throw new Error('NOT_RECEIPT_IMAGE');
-      }
-
-      const compactThumbnail = await compressReceiptThumbnail(imgSrc);
-      const parsedFolder = parseFolderName(selectedFolder);
-      const targetCountry = tripCountry || parsedFolder.country || '일본';
-      const targetCity = tripCity || parsedFolder.city || '도쿄';
-      const targetDate = tripDate || parsed.date || new Date().toISOString().split('T')[0];
-      const targetFolderName = selectedFolder || generateFolderName(targetDate, targetCountry, targetCity);
-
-      const newReceipt: Receipt = {
-        id: 'receipt-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
-        date: targetDate,
-        country: targetCountry,
-        city: targetCity,
-        folderName: targetFolderName,
-        storeName: cleanStoreName(parsed.storeName),
-        imageUrl: compactThumbnail,
-        inputType: 'ai',
-        items: parsed.items,
-        totalUSD: Math.round(totalUSD * 100) / 100,
-        createdAt: Date.now(),
-      };
-
-      addReceipt(newReceipt);
-      alert(`✨ 영수증 분석 완료!\n여행 폴더 [${targetFolderName}]에 안전하게 저장되었습니다.`);
-    } catch (err: any) {
-      const errMsg = String(err?.message || '');
-      if (errMsg === 'NOT_RECEIPT_IMAGE' || errMsg === 'RECEIPT_RECOGNITION_FAILED') {
-        alert('영수증이 아닌 이미지로 판단되었습니다. 실제 영수증을 촬영해 주세요.');
+      if (successCount > 0 && failCount === 0) {
+        if (totalFiles > 1) {
+          alert(`✨ 영수증 ${successCount}건 분석 완료!\n여행 폴더 [${lastFolderName}]에 안전하게 저장되었습니다.`);
+        } else {
+          alert(`✨ 영수증 분석 완료!\n여행 폴더 [${lastFolderName}]에 안전하게 저장되었습니다.`);
+        }
+      } else if (successCount > 0 && failCount > 0) {
+        alert(
+          `✨ 영수증 ${successCount}건 분석 및 저장 완료!\n(${failCount}건은 영수증으로 인식되지 않아 제외되었습니다.)`
+        );
+      } else if (hasNotReceiptError) {
+        alert('영수증이 아닌 이미지로 판단되었습니다. 실제 영수증을 선택해 주세요.');
         setShowDirectManualModal(true);
       } else {
         alert('AI 분석 중 오류가 발생했습니다. 다시 시도해 주세요.');
       }
     } finally {
       setIsDirectAnalyzing(false);
+      setDirectAnalyzeStatus('AI가 영수증을 분석 중입니다...');
     }
+  };
+
+  const handleDirectCameraCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+    await processDirectReceiptFiles(files);
+  };
+
+  const handleDirectMultiFileCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+    await processDirectReceiptFiles(files);
   };
 
   // Direct item add modal
@@ -565,6 +616,8 @@ export const Screen3List: React.FC = () => {
 
   interface ReceiptStoreBucket {
     receiptId: string;
+    receipt: Receipt;
+    isAiExtracted: boolean;
     storeName: string;
     date: string;
     createdAt: number;
@@ -574,25 +627,24 @@ export const Screen3List: React.FC = () => {
     items: ProductItem[];
   }
 
-  const consumptionSummaryMap: Record<
-    ConsumptionTypeKey,
-    {
-      totalUSD: number;
-      byCurrency: Record<string, number>;
-      itemCount: number;
-      receiptIds: Set<string>;
-      dates: Record<
-        string,
-        {
-          totalUSD: number;
-          byCurrency: Record<string, number>;
-          receiptIds: Set<string>;
-          receiptsMap: Record<string, ReceiptStoreBucket>;
-          items: { storeName: string; item: ProductItem; date: string }[];
-        }
-      >;
-    }
-  > = {
+  type ConsumptionGroupData = {
+    totalUSD: number;
+    byCurrency: Record<string, number>;
+    itemCount: number;
+    receiptIds: Set<string>;
+    dates: Record<
+      string,
+      {
+        totalUSD: number;
+        byCurrency: Record<string, number>;
+        receiptIds: Set<string>;
+        receiptsMap: Record<string, ReceiptStoreBucket>;
+        items: { storeName: string; item: ProductItem; date: string }[];
+      }
+    >;
+  };
+
+  const consumptionSummaryMap: Record<ConsumptionTypeKey, ConsumptionGroupData> = {
     shopping: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
     food: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
     transportation: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
@@ -600,6 +652,9 @@ export const Screen3List: React.FC = () => {
     activity: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
     etc: { totalUSD: 0, byCurrency: {}, itemCount: 0, receiptIds: new Set(), dates: {} },
   };
+
+  // '기타' 품목분류 중 수기 입력된 분류명별 집계 맵 (수기 입력 없으면 '기타')
+  const etcCustomSummaryMap: Record<string, ConsumptionGroupData> = {};
 
   // 2) [면세품목별] 탭 (3번째 탭): 비쇼핑 5개 항목(숙박비, 식비, 교통비, 액티비티, 기타) 및 면세제외 항목을 제외한 쇼핑 품목분류별 집계
   let folderDutyIncludedTotalUSD = 0;
@@ -644,6 +699,11 @@ export const Screen3List: React.FC = () => {
     const receiptCurrency = r.items[0]?.currency || 'USD';
     const cleanStore = cleanStoreName(r.storeName) || '상호명 미상';
     const rCreatedAt = typeof r.createdAt === 'number' ? r.createdAt : 0;
+    const isAiExtracted =
+      r.inputType === 'ai' ||
+      (r.inputType !== 'manual' &&
+        (!!r.imageUrl ||
+          (r.id !== 'sample-receipt-1' && !r.items?.[0]?.id?.startsWith('manual-item-'))));
 
     r.items.forEach((item: ProductItem) => {
       const curr = item.currency || receiptCurrency;
@@ -674,6 +734,8 @@ export const Screen3List: React.FC = () => {
       if (!cDateObj.receiptsMap[r.id]) {
         cDateObj.receiptsMap[r.id] = {
           receiptId: r.id,
+          receipt: r,
+          isAiExtracted,
           storeName: cleanStore,
           date: d,
           createdAt: rCreatedAt,
@@ -687,6 +749,53 @@ export const Screen3List: React.FC = () => {
       cDateObj.receiptsMap[r.id].byCurrency[curr] = (cDateObj.receiptsMap[r.id].byCurrency[curr] || 0) + priceLocal;
       cDateObj.receiptsMap[r.id].totalQuantity += itemQty;
       cDateObj.receiptsMap[r.id].items.push(item);
+
+      // '기타' 항목은 수기 입력된 분류명(없으면 '기타')별로도 별도 집계
+      if (cType === 'etc') {
+        const etcDisplayLabel = getItemCategoryDisplayLabel(item) || '기타';
+        if (!etcCustomSummaryMap[etcDisplayLabel]) {
+          etcCustomSummaryMap[etcDisplayLabel] = {
+            totalUSD: 0,
+            byCurrency: {},
+            itemCount: 0,
+            receiptIds: new Set(),
+            dates: {},
+          };
+        }
+        const eGroup = etcCustomSummaryMap[etcDisplayLabel];
+        eGroup.totalUSD += priceUSD;
+        eGroup.byCurrency[curr] = (eGroup.byCurrency[curr] || 0) + priceLocal;
+        eGroup.itemCount += 1;
+        eGroup.receiptIds.add(r.id);
+
+        if (!eGroup.dates[d]) {
+          eGroup.dates[d] = { totalUSD: 0, byCurrency: {}, receiptIds: new Set(), receiptsMap: {}, items: [] };
+        }
+        const eDateObj = eGroup.dates[d];
+        eDateObj.totalUSD += priceUSD;
+        eDateObj.byCurrency[curr] = (eDateObj.byCurrency[curr] || 0) + priceLocal;
+        eDateObj.receiptIds.add(r.id);
+        eDateObj.items.push({ storeName: cleanStore, item, date: d });
+
+        if (!eDateObj.receiptsMap[r.id]) {
+          eDateObj.receiptsMap[r.id] = {
+            receiptId: r.id,
+            receipt: r,
+            isAiExtracted,
+            storeName: cleanStore,
+            date: d,
+            createdAt: rCreatedAt,
+            totalUSD: 0,
+            byCurrency: {},
+            totalQuantity: 0,
+            items: [],
+          };
+        }
+        eDateObj.receiptsMap[r.id].totalUSD += priceUSD;
+        eDateObj.receiptsMap[r.id].byCurrency[curr] = (eDateObj.receiptsMap[r.id].byCurrency[curr] || 0) + priceLocal;
+        eDateObj.receiptsMap[r.id].totalQuantity += itemQty;
+        eDateObj.receiptsMap[r.id].items.push(item);
+      }
 
       // (B) 면세품목별 탭 합산 (비쇼핑 5개 항목 및 excludedFromDuty 제외)
       if (item.excludedFromDuty || isNonShoppingCategory(item.category)) return;
@@ -731,6 +840,8 @@ export const Screen3List: React.FC = () => {
       if (!dDateObj.receiptsMap[r.id]) {
         dDateObj.receiptsMap[r.id] = {
           receiptId: r.id,
+          receipt: r,
+          isAiExtracted,
           storeName: cleanStore,
           date: d,
           createdAt: rCreatedAt,
@@ -886,28 +997,15 @@ export const Screen3List: React.FC = () => {
       {activeTab === 'individual' && (
         <div className="space-y-2.5">
           {/* 상단 예상환급액 박스: 3개 탭 모두 동일한 박스 높이(min-h-[88px]) 및 초록색(emerald) 컨셉 통일 */}
-          <div className="relative z-30 min-h-[88px] py-2.5 px-2.5 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/80 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs flex items-center">
-            <div className="w-full grid grid-cols-[auto_1fr] items-center gap-2">
-              {/* 좌측: 폴더 선택 박스(녹색 아이콘) 및 엑셀 다운로드 */}
-              <div className="relative z-40 flex flex-col items-start gap-1 min-w-0 max-w-[170px] sm:max-w-[200px]">
-                <FolderSelect className="max-w-full" theme="emerald" />
-                {folders.length > 0 && (
-                  <button
-                    onClick={() => {
-                      const rList = folderReceiptsMap[selectedFolder] || [];
-                      handleExportExcel(selectedFolder, rList);
-                    }}
-                    title="선택된 폴더 구매내역 엑셀 다운로드"
-                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1 transition-colors shadow-xs active:scale-95 ml-1 shrink-0"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>엑셀 다운로드</span>
-                  </button>
-                )}
+          <div className="relative z-30 min-h-[88px] py-2.5 px-2 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/80 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs flex flex-col justify-center gap-1.5">
+            <div className="w-full flex items-center justify-between gap-1.5">
+              {/* 좌측: 폴더 선택 박스(녹색 아이콘) - 국가명/도시명 최소 3글자 이상 온전 표시 + 초과 시 폰트 자동 축소 */}
+              <div className="relative z-40 flex items-center min-w-0 max-w-[58%]">
+                <FolderSelect className="max-w-full" theme="emerald" fitLongLabel={true} />
               </div>
 
-              {/* 우측: 고정 우측 정렬된 예상 환급액 및 안내 문구 */}
-              <div className="text-right flex flex-col items-end min-w-0 pl-1 overflow-hidden">
+              {/* 우측: 고정 우측 정렬된 예상 환급액 */}
+              <div className="text-right flex flex-col items-end min-w-0 flex-1 pl-0.5 overflow-hidden">
                 <div className="flex items-center justify-end gap-1 flex-wrap">
                   <span className="text-[11px] sm:text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 shrink-0">
                     <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> 예상 환급액
@@ -920,13 +1018,31 @@ export const Screen3List: React.FC = () => {
                 } ${!refundStatus.isUnknownOrNonRefundable ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500'}`}>
                   {refundStatus.amountStr}
                 </span>
-                {/* 금액 바로 아래 회색 안내 문구 영역: 단일 행(한 줄)으로 표시 */}
-                <p className="text-[9px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium mt-0.5 leading-tight text-right whitespace-nowrap tracking-tight">
-                  {refundStatus.isUnknownOrNonRefundable
-                    ? '사후환급여부 확인 필요'
-                    : '평균 환급 대행수수료를 차감한 예상 수령액입니다.'}
-                </p>
               </div>
+            </div>
+
+            {/* 하단 분리 행: 좌측 엑셀 다운로드 / 우측 회색 안내 문구 (폴더명 영역과 겹침 방지) */}
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="shrink-0">
+                {folders.length > 0 && (
+                  <button
+                    onClick={() => {
+                      const rList = folderReceiptsMap[selectedFolder] || [];
+                      handleExportExcel(selectedFolder, rList);
+                    }}
+                    title="선택된 폴더 구매내역 엑셀 다운로드"
+                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1 transition-colors shadow-xs active:scale-95 shrink-0"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>엑셀 다운로드</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[9px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium leading-tight text-right whitespace-nowrap tracking-tight min-w-0 truncate">
+                {refundStatus.isUnknownOrNonRefundable
+                  ? '사후환급여부 확인 필요'
+                  : '평균 환급 대행수수료를 차감한 예상 수령액입니다.'}
+              </p>
             </div>
           </div>
 
@@ -991,30 +1107,27 @@ export const Screen3List: React.FC = () => {
                       : 'border-gray-100 dark:border-gray-700 shadow-xs'
                   }`}
                 >
-                  {/* Folder Header Banner (대분류: 폴더명 / 영수증 건수 + 정렬 버튼 / 영수증 합계) */}
+                  {/* Folder Header Banner (대분류: 폴더명 / 하단 영수증 건수 + 정렬 버튼 / 우측 영수증 합계) */}
                   <div 
                     onClick={() => {
                       setSelectedFolder(folderName);
                       toggleFolderCollapse(folderName);
                     }}
-                    className="p-2.5 sm:p-3 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
+                    className="px-2 py-2.5 sm:px-2.5 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                         isSelected 
                           ? 'bg-emerald-600 text-white shadow-xs' 
                           : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                       }`}>
-                        {isCollapsed ? <Folder className="w-5 h-5" /> : <FolderOpen className="w-5 h-5" />}
+                        {isCollapsed ? <Folder className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
                       </div>
-                      <div className="min-w-0 text-left">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-sm font-extrabold text-gray-900 dark:text-white whitespace-nowrap truncate">
+                      <div className="min-w-0 flex-1 text-left">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <h4 className="text-[13px] sm:text-sm font-extrabold text-gray-900 dark:text-white tracking-tight truncate">
                             {folderName}
                           </h4>
-                          <span className="text-[10.5px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
-                            {rList.length.toLocaleString()}건
-                          </span>
                           {rList.length > 0 && (
                             <button
                               type="button"
@@ -1029,19 +1142,21 @@ export const Screen3List: React.FC = () => {
                                 }
                               }}
                               title={sortOrder === 'asc' ? '날짜/시간 오름차순(과거→최신)' : '날짜/시간 내림차순(최신→과거)'}
-                              className="p-1 rounded-md bg-emerald-100/80 hover:bg-emerald-200/70 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-800 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+                              className="w-5 h-5 rounded-md bg-emerald-100/80 hover:bg-emerald-200/70 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-800 flex items-center justify-center shrink-0 active:scale-95 transition-all"
                             >
-                              <ArrowUpDown className="w-3 h-3" />
+                              <ArrowUpDown className="w-2.5 h-2.5" />
                             </button>
                           )}
                         </div>
-                        <p className="text-[10.5px] text-gray-400 mt-0.5">
-                          {rList.length > 0 ? '클릭하여 날짜별 합산 보기' : '등록된 영수증 없음'}
-                        </p>
+                        <div className="flex items-center gap-1 mt-0.5">
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                            {rList.length.toLocaleString()}건
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <div className="text-right">
                         {currencyEntries.length === 0 ? (
                           <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">0</span>
@@ -1230,34 +1345,74 @@ export const Screen3List: React.FC = () => {
       {activeTab === 'byConsumption' && (
         <div className="space-y-2.5">
           {/* 상단 폴더 선택 박스: [개별영수증] 화면의 폴더 선택 박스와 동일한 높이(min-h-[88px]) 및 부드러운 보라색 포인트 */}
-          <div className="relative z-30 min-h-[88px] py-2.5 px-2.5 rounded-2xl bg-gradient-to-r from-[#f3effd] to-[#ebe4fa] dark:from-[#2c2147]/70 dark:to-[#221938]/70 border border-[#d6c8f5] dark:border-[#4b3878] shadow-xs flex items-center">
-            <div className="w-full grid grid-cols-[auto_1fr] items-center gap-2">
-              <div className="relative z-40 flex flex-col items-start min-w-0 max-w-[170px] sm:max-w-[200px]">
+          <div className="relative z-30 min-h-[88px] py-2.5 px-2.5 rounded-2xl bg-gradient-to-r from-[#f3effd] to-[#ebe4fa] dark:from-[#2c2147]/70 dark:to-[#221938]/70 border border-[#d6c8f5] dark:border-[#4b3878] shadow-xs flex flex-col justify-center gap-1">
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="relative z-40 flex items-center min-w-0 max-w-[48%]">
                 <FolderSelect className="max-w-full" theme="purple" />
               </div>
 
-              <div className="text-right flex flex-col items-end min-w-0 pl-1 overflow-hidden">
+              <div className="text-right flex flex-col items-end min-w-0 flex-1 pl-1 overflow-hidden">
                 <div className="flex items-center justify-end gap-1 flex-wrap">
                   <span className="text-[11px] sm:text-xs font-bold text-[#6741ac] dark:text-[#bfa6f5] flex items-center gap-1 shrink-0">
                     <Coins className="w-3.5 h-3.5 text-[#724bb7] dark:text-[#b79cf0]" /> 총 지출 합계
                   </span>
                 </div>
                 {renderCurrencyLines(folderAllSpendingByCurrency, 'text-[#6741ac] dark:text-[#c9b3f9]')}
-                <p className="text-[9.5px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium mt-0.5 leading-tight text-right whitespace-nowrap">
-                  ≈ ${folderAllSpendingTotalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({convertUSDToKRW(folderAllSpendingTotalUSD).toLocaleString()}원)
-                </p>
               </div>
             </div>
+            <p className="w-full text-[9.5px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium leading-tight text-right whitespace-nowrap truncate">
+              ≈ ${folderAllSpendingTotalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({convertUSDToKRW(folderAllSpendingTotalUSD).toLocaleString()}원)
+            </p>
           </div>
 
           <p className="text-[11px] font-bold text-gray-700 dark:text-gray-300 px-1 text-left">
             쇼핑 및 비쇼핑(식비·교통비·숙박비·액티비티·기타) 전체 지출내역이 합산됩니다.
           </p>
 
-          {/* 6가지 소비유형 고정 순서 노출 (1.쇼핑 2.식비 3.교통비 4.숙박비 5.액티비티 6.기타) */}
+          {/* 6가지 소비유형 고정 순서 노출 (1.쇼핑 2.식비 3.교통비 4.숙박비 5.액티비티 6.기타 - '기타' 수기 입력 시 해당 분류명 표시) */}
           <div className="space-y-2">
-            {CONSUMPTION_CATEGORIES.map(({ key, label, icon: CategoryIcon }) => {
-              const group = consumptionSummaryMap[key];
+            {(() => {
+              const etcCustomKeys = Object.keys(etcCustomSummaryMap).sort((a, b) => {
+                if (a === '기타') return 1;
+                if (b === '기타') return -1;
+                return 0;
+              });
+
+              const displayConsumptionRows: {
+                rowKey: string;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+                group: ConsumptionGroupData;
+              }[] = [];
+
+              CONSUMPTION_CATEGORIES.forEach(({ key, label, icon }) => {
+                if (key !== 'etc') {
+                  displayConsumptionRows.push({
+                    rowKey: key,
+                    label,
+                    icon,
+                    group: consumptionSummaryMap[key],
+                  });
+                } else if (etcCustomKeys.length === 0) {
+                  displayConsumptionRows.push({
+                    rowKey: 'etc',
+                    label: '기타',
+                    icon,
+                    group: consumptionSummaryMap.etc,
+                  });
+                } else {
+                  etcCustomKeys.forEach((customLabel) => {
+                    displayConsumptionRows.push({
+                      rowKey: `etc__${customLabel}`,
+                      label: customLabel,
+                      icon,
+                      group: etcCustomSummaryMap[customLabel],
+                    });
+                  });
+                }
+              });
+
+              return displayConsumptionRows.map(({ rowKey: key, label, icon: CategoryIcon, group }) => {
               const isExpanded = !!expandedConsumptionTypes[key];
               const sortOrder = consumptionDateSort[key] || 'asc'; // 기본 날짜 오름차순(과거->최신)
               const dateKeys = Object.keys(group.dates).sort((a, b) =>
@@ -1312,17 +1467,19 @@ export const Screen3List: React.FC = () => {
                                   }));
                                 }
                               }}
-                              title={sortOrder === 'asc' ? '날짜 오름차순(과거→최신)' : '날짜 내림차순(최신→과거)'}
-                              className="p-1 rounded-md bg-[#f1ecfc] hover:bg-[#e4dbfa] dark:bg-[#332652] dark:hover:bg-[#423268] text-[#724bb7] dark:text-[#bfa6f5] border border-[#d6c8f5] dark:border-[#4b3878] flex items-center justify-center shrink-0 active:scale-95 transition-all"
-                            >
-                              <ArrowUpDown className="w-3 h-3" />
-                            </button>
+                                title={sortOrder === 'asc' ? '날짜 오름차순(과거→최신)' : '날짜 내림차순(최신→과거)'}
+                                className="w-5 h-5 rounded-md bg-[#f1ecfc] hover:bg-[#e4dbfa] dark:bg-[#332652] dark:hover:bg-[#423268] text-[#724bb7] dark:text-[#bfa6f5] border border-[#d6c8f5] dark:border-[#4b3878] flex items-center justify-center shrink-0 active:scale-95 transition-all"
+                              >
+                                <ArrowUpDown className="w-2.5 h-2.5" />
+                              </button>
+                            )}
+                          </div>
+                          {group.receiptIds.size === 0 && (
+                            <p className="text-[10.5px] text-gray-400 mt-0.5">
+                              등록된 지출 내역 없음
+                            </p>
                           )}
                         </div>
-                        <p className="text-[10.5px] text-gray-400 mt-0.5">
-                          {group.receiptIds.size > 0 ? '클릭하여 날짜별 합산 보기' : '등록된 지출 내역 없음'}
-                        </p>
-                      </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -1416,6 +1573,12 @@ export const Screen3List: React.FC = () => {
                                   <div className="px-2 pb-2 pt-1.5 bg-[#f7f4fe]/50 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700/50 space-y-1.5">
                                     {storeBuckets.map((bucket) => {
                                       const bCurrEntries = Object.entries(bucket.byCurrency);
+                                      const etcCustomLabels =
+                                        key === 'etc'
+                                          ? Array.from(new Set(bucket.items.map((it) => getItemCategoryDisplayLabel(it))))
+                                          : [];
+                                      const popupSubTitle =
+                                        key === 'etc' && etcCustomLabels.length > 0 ? etcCustomLabels.join(', ') : label;
                                       return (
                                         <div
                                           key={bucket.receiptId}
@@ -1425,7 +1588,7 @@ export const Screen3List: React.FC = () => {
                                               receiptId: bucket.receiptId,
                                               date: bucket.date,
                                               storeName: bucket.storeName,
-                                              subTitle: label,
+                                              subTitle: popupSubTitle,
                                               items: bucket.items,
                                               allowReceiptEdit: false,
                                             })
@@ -1433,9 +1596,24 @@ export const Screen3List: React.FC = () => {
                                           className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-[#f3effd] dark:hover:bg-[#2a2042]/60 border border-gray-100 dark:border-gray-700/60 hover:border-[#b79cf0] dark:hover:border-[#5e4694] cursor-pointer transition-all flex items-center justify-between gap-2"
                                         >
                                           <div className="flex items-center gap-2 min-w-0">
-                                            <div className="w-7 h-7 rounded-lg bg-[#f1ecfc] dark:bg-[#332652] text-[#724bb7] dark:text-[#bfa6f5] flex items-center justify-center shrink-0">
-                                              <ReceiptIcon className="w-3.5 h-3.5" />
-                                            </div>
+                                            {bucket.isAiExtracted ? (
+                                              <div
+                                                onClick={(e) => {
+                                                  if (bucket.receipt?.imageUrl) {
+                                                    e.stopPropagation();
+                                                    setSelectedReceipt(bucket.receipt);
+                                                  }
+                                                }}
+                                                title={bucket.receipt?.imageUrl ? 'AI 추출 영수증 (클릭 시 원본 이미지)' : 'AI 추출 영수증'}
+                                                className="w-7 h-7 rounded-lg bg-[#f1ecfc] dark:bg-[#332652] text-[#724bb7] dark:text-[#bfa6f5] border border-[#d6c8f5] dark:border-[#4b3878] flex items-center justify-center shrink-0 font-black text-[10px]"
+                                              >
+                                                AI
+                                              </div>
+                                            ) : (
+                                              <div className="w-7 h-7 rounded-lg bg-[#f1ecfc] dark:bg-[#332652] text-[#724bb7] dark:text-[#bfa6f5] flex items-center justify-center shrink-0">
+                                                <ReceiptIcon className="w-3.5 h-3.5" />
+                                              </div>
+                                            )}
                                             <div className="min-w-0 text-left flex items-center gap-1.5 flex-wrap">
                                               <span className="text-xs font-extrabold text-gray-900 dark:text-white truncate">
                                                 {bucket.storeName}
@@ -1472,7 +1650,8 @@ export const Screen3List: React.FC = () => {
                   )}
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
         </div>
       )}
@@ -1481,24 +1660,24 @@ export const Screen3List: React.FC = () => {
       {activeTab === 'byDate' && (
         <div className="space-y-2.5">
           {/* 상단 여행폴더 선택 박스: [개별영수증] 탭의 폴더 선택 박스와 동일한 높이(min-h-[88px]) 및 화폐 단위 줄바꿈/자동 폰트 축소 */}
-          <div className="relative z-30 min-h-[88px] py-2.5 px-2.5 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/80 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-100 dark:border-blue-900/50 shadow-xs flex items-center">
-            <div className="w-full grid grid-cols-[auto_1fr] items-center gap-2">
-              <div className="relative z-40 flex flex-col items-start min-w-0 max-w-[170px] sm:max-w-[200px]">
+          <div className="relative z-30 min-h-[88px] py-2.5 px-2.5 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/80 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-100 dark:border-blue-900/50 shadow-xs flex flex-col justify-center gap-1">
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="relative z-40 flex items-center min-w-0 max-w-[48%]">
                 <FolderSelect className="max-w-full" theme="blue" />
               </div>
 
-              <div className="text-right flex flex-col items-end min-w-0 pl-1 overflow-hidden">
+              <div className="text-right flex flex-col items-end min-w-0 flex-1 pl-1 overflow-hidden">
                 <div className="flex items-center justify-end gap-1 flex-wrap">
                   <span className="text-[11px] sm:text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1 shrink-0">
                     <Coins className="w-3.5 h-3.5" /> 구매내역 합계
                   </span>
                 </div>
                 {renderCurrencyLines(folderDutyIncludedByCurrency, 'text-blue-600 dark:text-blue-400')}
-                <p className="text-[9.5px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium mt-0.5 leading-tight text-right whitespace-nowrap">
-                  ≈ ${folderDutyIncludedTotalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({convertUSDToKRW(folderDutyIncludedTotalUSD).toLocaleString()}원)
-                </p>
               </div>
             </div>
+            <p className="w-full text-[9.5px] sm:text-[10px] text-gray-500 dark:text-gray-400 font-medium leading-tight text-right whitespace-nowrap truncate">
+              ≈ ${folderDutyIncludedTotalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({convertUSDToKRW(folderDutyIncludedTotalUSD).toLocaleString()}원)
+            </p>
           </div>
 
           {/* 하단 안내 문구 */}
@@ -1570,15 +1749,12 @@ export const Screen3List: React.FC = () => {
                                   }
                                 }}
                                 title={sortOrder === 'asc' ? '날짜 오름차순(과거→최신)' : '날짜 내림차순(최신→과거)'}
-                                className="p-1 rounded-md bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/70 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+                                className="w-5 h-5 rounded-md bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/70 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shrink-0 active:scale-95 transition-all"
                               >
-                                <ArrowUpDown className="w-3 h-3" />
+                                <ArrowUpDown className="w-2.5 h-2.5" />
                               </button>
                             )}
                           </div>
-                          <p className="text-[10.5px] text-gray-400 mt-0.5">
-                            클릭하여 날짜별 합산 보기
-                          </p>
                         </div>
                       </div>
 
@@ -1680,9 +1856,24 @@ export const Screen3List: React.FC = () => {
                                         className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-all flex items-center justify-between gap-2"
                                       >
                                         <div className="flex items-center gap-2 min-w-0">
-                                          <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                                            <ReceiptIcon className="w-3.5 h-3.5" />
-                                          </div>
+                                          {bucket.isAiExtracted ? (
+                                            <div
+                                              onClick={(e) => {
+                                                if (bucket.receipt?.imageUrl) {
+                                                  e.stopPropagation();
+                                                  setSelectedReceipt(bucket.receipt);
+                                                }
+                                              }}
+                                              title={bucket.receipt?.imageUrl ? 'AI 추출 영수증 (클릭 시 원본 이미지)' : 'AI 추출 영수증'}
+                                              className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border border-blue-200/70 dark:border-blue-800/60 flex items-center justify-center shrink-0 font-black text-[10px]"
+                                            >
+                                              AI
+                                            </div>
+                                          ) : (
+                                            <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                              <ReceiptIcon className="w-3.5 h-3.5" />
+                                            </div>
+                                          )}
                                           <div className="min-w-0 text-left flex items-center gap-1.5 flex-wrap">
                                             <span className="text-xs font-extrabold text-gray-900 dark:text-white truncate">
                                               {bucket.storeName}
@@ -2771,6 +2962,27 @@ export const Screen3List: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowAddReceiptChoiceModal(false);
+                  directMultiFileInputRef.current?.click();
+                }}
+                className="w-full p-3.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center gap-3 text-left transition-all active:scale-[0.98]"
+              >
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Upload className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200 block">
+                    파일 선택 (다중 선택)
+                  </span>
+                  <span className="text-[10.5px] text-indigo-700/80 dark:text-indigo-400 block mt-0.5">
+                    여러 장의 영수증 파일 선택 후 AI 자동 인식
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddReceiptChoiceModal(false);
                   setShowDirectManualModal(true);
                 }}
                 className="w-full p-3.5 rounded-2xl bg-gray-50 hover:bg-gray-100 dark:bg-gray-900/60 dark:hover:bg-gray-700/80 border border-gray-200/80 dark:border-gray-700 flex items-center gap-3 text-left transition-all active:scale-[0.98]"
@@ -2792,7 +3004,7 @@ export const Screen3List: React.FC = () => {
         </div>
       )}
 
-      {/* 직접 카메라 촬영용 숨김 input 및 AI 분석 중 오버레이 */}
+      {/* 직접 카메라 촬영 / 다중 파일 선택용 숨김 input 및 AI 분석 중 오버레이 */}
       <input
         ref={directCameraInputRef}
         type="file"
@@ -2801,12 +3013,20 @@ export const Screen3List: React.FC = () => {
         onChange={handleDirectCameraCapture}
         className="hidden"
       />
+      <input
+        ref={directMultiFileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/*"
+        multiple
+        onChange={handleDirectMultiFileCapture}
+        className="hidden"
+      />
       {isDirectAnalyzing && (
         <div className="fixed inset-0 z-[100] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-gray-800 rounded-3xl px-6 py-5 shadow-2xl flex items-center gap-3 border border-gray-100 dark:border-gray-700">
             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0" />
             <span className="text-sm font-bold text-gray-900 dark:text-white">
-              AI가 영수증을 분석 중입니다...
+              {directAnalyzeStatus}
             </span>
           </div>
         </div>

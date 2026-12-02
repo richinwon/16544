@@ -318,8 +318,21 @@ function validateAndConvertGeminiReceipt(rawJson: any): ParsedReceiptData {
     const itemQty = Number.isFinite(Number(it.quantity)) && Number(it.quantity) >= 1 ? Math.floor(Number(it.quantity)) : 1;
     const itemTax = Number.isFinite(Number(it.tax)) && Number(it.tax) >= 0 ? Number(it.tax) : 0;
 
+    if (!Number.isFinite(itemPrice) || itemPrice === 0) return;
+
+    // 상품 바로 아래에 인식된 할인/쿠폰 차감 항목(음수 금액)은 직전 품목 금액에서 차감 반영
+    if (itemPrice < 0) {
+      if (items.length > 0) {
+        const targetItem = items[items.length - 1];
+        const adjustedLocal = Math.max(0, Math.round((targetItem.priceLocal + itemPrice) * 100) / 100);
+        const adjustedUSD = parseFloat((adjustedLocal / rateToUSD).toFixed(2));
+        targetItem.priceLocal = adjustedLocal;
+        targetItem.priceUSD = adjustedLocal > 0 ? (adjustedUSD > 0 ? adjustedUSD : 0.01) : 0;
+      }
+      return;
+    }
+
     if (!itemName || forbiddenPlaceholders.includes(itemName.toLowerCase())) return;
-    if (!Number.isFinite(itemPrice) || itemPrice <= 0) return;
 
     const category = resolveCategory(it.category, itemName);
     const priceUSD = parseFloat((itemPrice / rateToUSD).toFixed(2));
@@ -383,6 +396,7 @@ const GEMINI_SYSTEM_INSTRUCTION = `당신은 실제 영수증 진위 판별 및 
 - tax: 영수증에 표시된 부가세/소비세/세금 합계 숫자 (없으면 0)
 - items: 영수증에 기재된 구매 품목 배열.
   * 각 품목은 name(품목명, 외국어인 경우 한국어로 자연스럽게 번역), category(카테고리 코드), tax(품목 세금 숫자, 없으면 0), price(해당 품목 결제 금액 숫자), quantity(수량 정수, 기본 1)를 포함합니다.
+  * [품목별 할인 차감 필수 규칙] 특정 상품 줄 바로 아래에 쿠폰/할인/에누리/프로모션 등의 음수 차감 금액(예: -100, -500, 할인 -10% 등)이 기재되어 있는 경우, 해당 할인 금액을 별도 품목으로 분리하지 말고 바로 위 상품의 price에서 할인 금액을 차감한 최종 실결제 금액으로 반영하세요. (예: 사과 1000 바로 아래 쿠폰 -100이 있으면 사과의 price를 900으로 반환)
   * 만약 상세 품목명이 따로 적혀 있지 않은 한국 신용카드 단말기 영수증(카드 매출전표)이라면, items 배열에 [{ "name": "<상점명> 결제건", "category": "cosmetics_general", "tax": <부가세 또는 0>, "price": <총 결제 금액>, "quantity": 1 }] 1건을 담아 반환하세요.
   * category 값은 반드시 다음 중 하나로 지정하세요: "cosmetics_general"(화장품/일반물품), "clothing_shoes"(의류/신발), "bags"(가방/핸드백), "fur"(모피제품), "deer_antler"(녹용), "liquor"(주류), "tobacco"(담배), "perfume"(향수), "restaurant"(음식점/식당/카페), "transportation"(교통비).`;
 

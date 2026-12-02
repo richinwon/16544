@@ -176,7 +176,7 @@ export function getItemCategoryDisplayLabel(item: { category?: ProductCategory |
   }
   if (cat === 'etc' || (item.category as string) === '기타') {
     const custom = (item.customCategoryText || '').trim();
-    return custom ? `기타(${custom})` : '기타';
+    return custom || '기타';
   }
   return CATEGORY_LABELS[cat] || String(item.category || '');
 }
