@@ -293,9 +293,9 @@ export const Screen4Report: React.FC = () => {
   };
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-28">
+    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-1 px-16">
+      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
         <button
           onClick={() => {
             if (typeof window !== 'undefined' && window.location.search) {
@@ -303,25 +303,25 @@ export const Screen4Report: React.FC = () => {
             }
             setCurrentScreen(1);
           }}
-          className="absolute left-0 top-1 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
+          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
         </button>
-        <h2 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
-          <PieChart className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+        <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+          <PieChart className="w-4.5 h-4.5 text-purple-600 dark:text-purple-400 shrink-0" />
           <span>면세 리포트</span>
         </h2>
       </div>
 
       {/* Printable Report Container Area */}
-      <div ref={reportRef} className="space-y-4 bg-transparent">
+      <div ref={reportRef} className="space-y-3 bg-transparent">
         
-        {/* Card 1: Duty Free Limit Progress Card (홈화면 현황박스와 동일한 크기로 확대 및 내부 상단 폴더 선택박스 배치) */}
-        <div className="relative bg-white dark:bg-gray-800 rounded-3xl p-4 sm:p-5 min-h-[224px] sm:min-h-[234px] border border-gray-100 dark:border-gray-700 shadow-xs flex flex-col justify-between">
+        {/* Card 1: Duty Free Limit Progress Card (아주 옅은 보라색 파스텔 배경 + 내부 상단 폴더 선택박스) */}
+        <div className="relative bg-purple-50/55 dark:bg-purple-950/25 rounded-3xl p-4 sm:p-5 min-h-[224px] sm:min-h-[234px] border border-purple-200/60 dark:border-purple-800/40 shadow-xs flex flex-col justify-between">
           {/* 상단 바: 좌측 폴더 선택박스 / 우측 면세 상태 배지 */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center min-w-0">
-              <FolderSelect useYellowFolderIcon={true} />
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center min-w-0 flex-1 max-w-[60%]">
+              <FolderSelect useYellowFolderIcon={true} fitLongLabel={true} className="max-w-full" />
             </div>
 
             <div className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0 whitespace-nowrap ${
@@ -336,23 +336,23 @@ export const Screen4Report: React.FC = () => {
 
           {/* 중앙 금액 현황 */}
           <div className="py-2">
-            <h3 className="text-[13px] sm:text-sm font-extrabold text-gray-800 dark:text-gray-100 block">일반 면세한도 현황</h3>
-            <div className="flex items-baseline gap-1.5 mt-1 whitespace-nowrap overflow-visible">
+            <h3 className="text-[13px] sm:text-sm font-extrabold text-purple-900/80 dark:text-purple-200 block">일반 면세한도 현황</h3>
+            <div className="flex items-baseline gap-1.5 mt-1 whitespace-nowrap overflow-visible tabular-nums">
               <span className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
                 ${formatUSD(duty.totalGeneralUSD)}
               </span>
-              <span className="text-xs sm:text-sm font-bold text-gray-400 dark:text-gray-500 whitespace-nowrap tracking-normal">
+              <span className="text-xs sm:text-sm font-bold text-gray-500 dark:text-gray-400 whitespace-nowrap tracking-normal">
                 / $800.00
               </span>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 tabular-nums">
               ≈ 약 {Math.round(duty.totalGeneralUSD * krwRate).toLocaleString()}원
             </p>
           </div>
 
           {/* 하단 Visual Progress Bar */}
           <div>
-            <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-3 overflow-hidden p-0.5">
+            <div className="w-full bg-white/90 dark:bg-gray-700/80 rounded-full h-3 overflow-hidden p-0.5 border border-purple-100/80 dark:border-purple-900/40">
               <div 
                 className={`h-full rounded-full transition-all duration-500 ${
                   duty.isOverLimit 
@@ -362,7 +362,7 @@ export const Screen4Report: React.FC = () => {
                 style={{ width: `${percentUsed}%` }}
               />
             </div>
-            <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1.5 font-medium">
+            <div className="flex justify-between text-xs text-gray-600 dark:text-gray-300 mt-1.5 font-medium tabular-nums">
               <span>{rawPercent}%</span>
               <span className="font-bold">
                 {duty.isOverLimit 

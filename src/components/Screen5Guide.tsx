@@ -65,17 +65,17 @@ export const Screen5Guide: React.FC = () => {
   ];
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-4 pb-24">
+    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-1 px-16">
+      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
         <button
           onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-1 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
+          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
         </button>
-        <h2 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
-          <PlaneTakeoff className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+        <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+          <PlaneTakeoff className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span>해외 사후 면세 가이드</span>
         </h2>
       </div>
@@ -125,23 +125,26 @@ export const Screen5Guide: React.FC = () => {
         </div>
       </div>
 
-      {/* Warning Tip */}
-      <div className="p-4 rounded-3xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 space-y-2">
-        <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-          <p className="font-bold text-amber-950 dark:text-amber-100 flex items-center gap-1.5 mb-1.5">
-            <span className="text-sm">⚠️</span> 주의사항
-          </p>
-          <ul className="space-y-1.5 pl-1 text-[11.5px] leading-relaxed">
-            <li className="flex items-start gap-1">
-              <span className="text-amber-600 font-bold">-</span>
-              <span>국가별 환급 여부, 환급 방식 및 기준 금액은 현지 정책에 따라 변동될 수 있으니 출국 전 현지 상황과 법규를 꼭 확인하세요!</span>
-            </li>
-            <li className="flex items-start gap-1">
-              <span className="text-amber-600 font-bold">-</span>
-              <span>일본의 경우, 현금 환급 시 환급 사업자가 부과하는 현장 수수료가 부과되며, 주요 키오스크별 수수료율은 상이할 수 있습니다.</span>
-            </li>
-          </ul>
+      {/* Warning Tip - 정돈된 주의사항 박스 */}
+      <div className="p-4 sm:p-4.5 rounded-3xl bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-900/50 border-l-4 border-l-amber-500 dark:border-l-amber-400 shadow-xs space-y-2.5">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center justify-center w-6 h-6 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-xs shrink-0">
+            ⚠️
+          </span>
+          <h4 className="text-[13px] sm:text-sm font-extrabold text-amber-950 dark:text-amber-100 tracking-tight">
+            주의사항
+          </h4>
         </div>
+        <ul className="space-y-2 pl-1 text-xs sm:text-[12.5px] font-medium text-amber-900/90 dark:text-amber-200/95 leading-[1.65] break-keep">
+          <li className="flex items-start gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 mt-2 shrink-0" />
+            <span>국가별 환급 여부, 환급 방식 및 기준 금액은 현지 정책에 따라 변동될 수 있으니 출국 전 현지 상황과 법규를 꼭 확인하세요!</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 mt-2 shrink-0" />
+            <span>일본의 경우, 현금 환급 시 환급 사업자가 부과하는 현장 수수료가 부과되며, 주요 키오스크별 수수료율은 상이할 수 있습니다.</span>
+          </li>
+        </ul>
       </div>
 
       {/* Refund Platforms Links */}

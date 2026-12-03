@@ -78,3 +78,16 @@
   background: rgba(156, 163, 175, 0.35);
   border-radius: 9999px;
 }
+
+@keyframes logoPlaneFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+.logo-plane-float {
+  animation: logoPlaneFloat 3.6s ease-in-out infinite;
+}

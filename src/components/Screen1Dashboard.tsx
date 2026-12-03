@@ -128,13 +128,13 @@ export const Screen1Dashboard: React.FC = () => {
       <div 
         className={`relative overflow-hidden rounded-3xl ${currentPreset.className} text-white p-3.5 sm:p-4 shadow-xl shadow-indigo-950/20 transition-colors duration-300`}
       >
-        {/* Top bar inside box: 좌측 폴더선택 박스는 왼쪽으로, 우측 초과금액/톱니바퀴는 오른쪽 끝으로 여백 내 배치 */}
-        <div className="flex justify-between items-center mb-3 -mx-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <FolderSelect useYellowFolderIcon={true} />
+        {/* Top bar inside box: 좌측 폴더선택 박스는 국가/도시 3글자+ 온전 표시, 우측 초과금액/톱니바퀴 균형 배치 */}
+        <div className="flex justify-between items-center gap-1.5 mb-3 -mx-1">
+          <div className="flex items-center min-w-0 flex-1 max-w-[62%]">
+            <FolderSelect useYellowFolderIcon={true} fitLongLabel={true} className="max-w-full" />
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 pl-1">
+          <div className="flex items-center gap-1 shrink-0">
             <div className={`px-2 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 ${
               duty.hasAnyTaxableExceed 
                 ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40' 
@@ -239,55 +239,55 @@ export const Screen1Dashboard: React.FC = () => {
           {/* Card 1: 영수증 촬영 */}
           <button
             onClick={() => setCurrentScreen(2)}
-            className="flex flex-col items-start p-3.5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-md shadow-gray-200/40 dark:shadow-none hover:shadow-lg active:scale-[0.98] transition-all text-left group min-w-0"
+            className="flex flex-col items-center justify-center text-center px-3 py-4 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm hover:shadow-md active:scale-[0.98] transition-all group min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform flex-shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform flex-shrink-0">
               <Camera className="w-5 h-5" />
             </div>
-            <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">AI 카메라</span>
-            <h4 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mt-0.5 truncate w-full">영수증 촬영</h4>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 leading-snug">연속촬영 & 품목 자동분류</p>
+            <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400">AI 카메라</span>
+            <h4 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white mt-0.5 truncate w-full">영수증 촬영</h4>
+            <p className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 leading-snug">연속촬영 & 품목 자동분류</p>
           </button>
 
           {/* Card 2: 구매목록 확인/수정 */}
           <button
             onClick={() => setCurrentScreen(3)}
-            className="flex flex-col items-start p-3.5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-md shadow-gray-200/40 dark:shadow-none hover:shadow-lg active:scale-[0.98] transition-all text-left group min-w-0"
+            className="flex flex-col items-center justify-center text-center px-3 py-4 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm hover:shadow-md active:scale-[0.98] transition-all group min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform flex-shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform flex-shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 truncate w-full">
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 truncate w-full">
               여행 {new Set(receipts.map(r => r.folderName || r.date).filter(Boolean)).size.toLocaleString()}건 · {receipts.length.toLocaleString()}건
             </span>
-            <h4 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mt-0.5 truncate w-full">구매목록 관리</h4>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 leading-snug">구매내역 & 예상 환급액</p>
+            <h4 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white mt-0.5 truncate w-full">구매목록 관리</h4>
+            <p className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 leading-snug">구매내역 & 예상 환급액</p>
           </button>
 
           {/* Card 3: 면세 계산 리포트 */}
           <button
             onClick={() => setCurrentScreen(4)}
-            className="flex flex-col items-start p-3.5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-md shadow-gray-200/40 dark:shadow-none hover:shadow-lg active:scale-[0.98] transition-all text-left group min-w-0"
+            className="flex flex-col items-center justify-center text-center px-3 py-4 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm hover:shadow-md active:scale-[0.98] transition-all group min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform flex-shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-purple-50 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform flex-shrink-0">
               <PieChart className="w-5 h-5" />
             </div>
-            <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">세금 및 감면액</span>
-            <h4 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mt-0.5 truncate w-full">면세 계산 리포트</h4>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 leading-snug">입국 면세 & 추징금 비교</p>
+            <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400">세금 및 감면액</span>
+            <h4 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white mt-0.5 truncate w-full">면세 계산 리포트</h4>
+            <p className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 leading-snug">입국 면세 & 추징금 비교</p>
           </button>
 
           {/* Card 4: 환율 계산기 */}
           <button
             onClick={() => setCurrentScreen(6)}
-            className="flex flex-col items-start p-3.5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-md shadow-gray-200/40 dark:shadow-none hover:shadow-lg active:scale-[0.98] transition-all text-left group min-w-0"
+            className="flex flex-col items-center justify-center text-center px-3 py-4 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm hover:shadow-md active:scale-[0.98] transition-all group min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform flex-shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform flex-shrink-0">
               <Coins className="w-5 h-5" />
             </div>
-            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">USD / KRW / JPY</span>
-            <h4 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mt-0.5 truncate w-full">환율 계산기</h4>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 leading-snug">실시간 환율 변환 툴</p>
+            <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">USD / KRW / JPY</span>
+            <h4 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white mt-0.5 truncate w-full">환율 계산기</h4>
+            <p className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 leading-snug">실시간 환율 변환 툴</p>
           </button>
 
           {/* Card 5: Tax-Free 환급 가이드 */}
@@ -423,89 +423,103 @@ export const Screen1Dashboard: React.FC = () => {
 
       {/* Modal 3: 여행비서 100% 활용방법 안내 모달 */}
       {showGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overscroll-contain">
-          <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[440px] max-h-[90vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 text-left animate-in fade-in zoom-in-95 duration-200 flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-3 overscroll-contain"
+          onClick={() => setShowGuideModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[440px] max-h-[90vh] overflow-hidden shadow-2xl border border-gray-100 dark:border-gray-700 text-left animate-in fade-in zoom-in-95 duration-200 flex flex-col"
+          >
             <div
-              className="w-full max-h-[90vh] overflow-y-auto overscroll-contain px-2.5 py-3.5 sm:p-4 modal-scroll touch-pan-y"
+              className="w-full max-h-[90vh] overflow-y-auto overscroll-contain px-3.5 py-4 sm:p-5 modal-scroll touch-pan-y"
               style={{ WebkitOverflowScrolling: 'touch' }}
             >
-            <div className="flex justify-between items-center pb-2.5 border-b border-gray-100 dark:border-gray-700">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
-                  <HelpCircle className="w-5 h-5" />
+              <div className="flex justify-between items-center pb-3 border-b border-gray-100 dark:border-gray-700/80">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20">
+                    <HelpCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 tracking-wide uppercase block">
+                      SMART GUIDE
+                    </span>
+                    <h3 className="font-black text-[15px] sm:text-base text-gray-900 dark:text-white tracking-tight">
+                      여행비서 100% 활용하기
+                    </h3>
+                  </div>
                 </div>
-                <h3 className="font-extrabold text-base sm:text-lg text-gray-900 dark:text-white">
-                  여행비서 100% 활용하기
-                </h3>
+                <button
+                  onClick={() => setShowGuideModal(false)}
+                  className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button 
-                onClick={() => setShowGuideModal(false)}
-                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="py-2.5 space-y-2.5 text-sm text-gray-600 dark:text-gray-300 leading-snug break-keep">
-              <p className="font-bold text-gray-800 dark:text-gray-100 bg-blue-50/70 dark:bg-blue-950/40 p-2.5 rounded-2xl border border-blue-100 dark:border-blue-900/40 text-xs sm:text-sm leading-relaxed break-keep">
-                여행비서는 해외여행/출장 시 영수증 촬영을 통해 구매내역을 정리하고 면세한도를 체크할 수 있는 서비스입니다.<br />
-                여행비서를 통해 편리하고 스마트한 여행하세요~!
-              </p>
-
-              <div className="space-y-2 pt-0.5">
-                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
-                  <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                    구매목록 - 개별영수증
-                  </h4>
-                  <p className="text-xs sm:text-[13px] text-gray-600 dark:text-gray-300 leading-relaxed break-keep">
-                    영수증 건별로 정리된 내역을 확인하고 예상되는 사후 환급액을 확인할 수 있어요!<br />
-                    여행이 아니라 출장 중이라면?<br />
-                    비용 청구자료 정리 시 유용해요!<br />
-                    <span className="inline-block whitespace-nowrap tracking-tight text-[11.5px] sm:text-[13px]">
-                      영수증만 촬영하면 손쉽게 정리하고 엑셀 다운까지 쭉쭉~!
+              <div className="py-3.5 space-y-3 break-keep">
+                <div className="bg-gradient-to-r from-blue-50/90 to-indigo-50/70 dark:from-blue-950/50 dark:to-indigo-950/30 px-3.5 py-3 rounded-2xl border border-blue-100/90 dark:border-blue-900/50 border-l-4 border-l-blue-600 dark:border-l-blue-400">
+                  <p className="font-semibold text-[12.5px] sm:text-[13px] text-gray-800 dark:text-gray-100 leading-[1.65]">
+                    여행비서는 해외여행/출장 시 영수증 촬영을 통해 구매내역을 정리하고 면세한도를 체크할 수 있는 서비스입니다.<br />
+                    <span className="font-extrabold text-blue-700 dark:text-blue-300">
+                      여행비서를 통해 편리하고 스마트한 여행하세요~!
                     </span>
                   </p>
                 </div>
 
-                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
-                  <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
-                    <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0"></span>
-                    구매목록 - 소비유형별
-                  </h4>
-                  <p className="text-xs sm:text-[13px] text-gray-600 dark:text-gray-300 leading-relaxed break-keep">
-                    여행 중 지출내역을 소비 유형별로 정리해서 보여줘요!
-                  </p>
-                </div>
+                <div className="space-y-2.5">
+                  <div className="px-3 py-3 rounded-2xl bg-gray-50/90 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                    <h4 className="font-extrabold text-[13px] sm:text-sm text-gray-900 dark:text-white flex items-center gap-2 mb-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 shrink-0"></span>
+                      구매목록 - 개별영수증
+                    </h4>
+                    <p className="text-xs sm:text-[12.5px] text-gray-600 dark:text-gray-300 leading-[1.65] pl-4.5">
+                      영수증 건별로 정리된 내역을 확인하고 예상되는 사후 환급액을 확인할 수 있어요!<br />
+                      여행이 아니라 출장 중이라면? 비용 청구자료 정리 시 유용해요!<br />
+                      <span className="inline-block whitespace-nowrap tracking-tight text-[11px] sm:text-[12.5px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        영수증만 촬영하면 손쉽게 정리하고 엑셀 다운까지 쭉쭉~!
+                      </span>
+                    </p>
+                  </div>
 
-                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
-                  <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
-                    <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
-                    구매목록 - 면세품목별
-                  </h4>
-                  <p className="text-xs sm:text-[13px] text-gray-600 dark:text-gray-300 leading-relaxed break-keep">
-                    입국 시 면세한도 체크를 위해 품목별 구매내역으로 정리된 화면이에요!
-                  </p>
-                </div>
+                  <div className="px-3 py-3 rounded-2xl bg-gray-50/90 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                    <h4 className="font-extrabold text-[13px] sm:text-sm text-gray-900 dark:text-white flex items-center gap-2 mb-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-violet-500 ring-4 ring-violet-500/15 shrink-0"></span>
+                      구매목록 - 소비유형별
+                    </h4>
+                    <p className="text-xs sm:text-[12.5px] text-gray-600 dark:text-gray-300 leading-[1.65] pl-4.5">
+                      여행 중 지출내역을 소비 유형별로 정리해서 보여줘요!
+                    </p>
+                  </div>
 
-                <div className="px-2 py-2.5 sm:p-2.5 rounded-2xl bg-gray-50 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
-                  <h4 className="font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 mb-1 text-sm">
-                    <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0"></span>
-                    면세리포트
-                  </h4>
-                  <p className="text-xs sm:text-[13px] text-gray-600 dark:text-gray-300 leading-relaxed break-keep">
-                    자진 신고 시 VS 미신고 적발 시 세금을 미리 확인할 수 있어요!
-                  </p>
+                  <div className="px-3 py-3 rounded-2xl bg-gray-50/90 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                    <h4 className="font-extrabold text-[13px] sm:text-sm text-gray-900 dark:text-white flex items-center gap-2 mb-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-blue-500/15 shrink-0"></span>
+                      구매목록 - 면세품목별
+                    </h4>
+                    <p className="text-xs sm:text-[12.5px] text-gray-600 dark:text-gray-300 leading-[1.65] pl-4.5">
+                      입국 시 면세한도 체크를 위해 품목별 구매내역으로 정리된 화면이에요!
+                    </p>
+                  </div>
+
+                  <div className="px-3 py-3 rounded-2xl bg-gray-50/90 dark:bg-gray-900/60 border border-gray-100 dark:border-gray-800">
+                    <h4 className="font-extrabold text-[13px] sm:text-sm text-gray-900 dark:text-white flex items-center gap-2 mb-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-4 ring-orange-500/15 shrink-0"></span>
+                      면세리포트
+                    </h4>
+                    <p className="text-xs sm:text-[12.5px] text-gray-600 dark:text-gray-300 leading-[1.65] pl-4.5">
+                      자진 신고 시 VS 미신고 적발 시 세금을 미리 확인할 수 있어요!
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <button
-              onClick={() => setShowGuideModal(false)}
-              className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition-colors"
-            >
-              확인 완료
-            </button>
+              <button
+                onClick={() => setShowGuideModal(false)}
+                className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md active:scale-[0.99] transition-all"
+              >
+                확인 완료
+              </button>
             </div>
           </div>
         </div>

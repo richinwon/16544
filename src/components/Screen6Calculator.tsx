@@ -8,7 +8,6 @@ import {
   ChevronDown, 
   Check, 
   RefreshCw,
-  TrendingUp,
   DollarSign
 } from 'lucide-react';
 
@@ -112,25 +111,25 @@ export const Screen6Calculator: React.FC = () => {
   const krwAmount = Math.round(usdAmount * krwRate);
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-2.5 pb-24">
+    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-1 px-16">
+      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
         <button
           onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-1 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
+          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
         </button>
-        <h2 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
-          <Coins className="w-4 h-4 text-amber-500 shrink-0" />
+        <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+          <Coins className="w-4.5 h-4.5 text-amber-500 shrink-0" />
           <span>실시간 환율계산기</span>
         </h2>
       </div>
 
-      {/* Main Calculator Card */}
-      <div className="bg-white dark:bg-gray-800 rounded-3xl p-3 sm:p-3.5 shadow-sm border border-gray-100 dark:border-gray-700 space-y-2.5">
+      {/* Main Calculator Card - 영수증촬영·면세리포트와 상단 시작 위치 및 둥근 모서리 박스 디자인 통일 */}
+      <div className="bg-white dark:bg-gray-800 rounded-3xl p-4 sm:p-5 shadow-xs border border-gray-100 dark:border-gray-700 space-y-3">
         <div>
-          <label className="text-sm font-extrabold text-gray-800 dark:text-gray-200 mb-1 block">
+          <label className="text-[13px] sm:text-sm font-extrabold text-gray-800 dark:text-gray-200 mb-1.5 block">
             금액 및 기준 통화 선택
           </label>
           <div className="flex gap-1.5 relative items-stretch">
@@ -140,7 +139,7 @@ export const Screen6Calculator: React.FC = () => {
               value={displayAmount}
               onChange={handleAmountChange}
               onBlur={handleAmountBlur}
-              className="w-[52%] h-[46px] px-3 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white font-black text-base min-w-0 box-border leading-normal flex items-center"
+              className="w-[52%] h-[46px] px-3 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white font-black text-base tabular-nums min-w-0 box-border leading-normal flex items-center focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
               placeholder="0.00"
             />
 
@@ -200,40 +199,37 @@ export const Screen6Calculator: React.FC = () => {
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 px-0.5 flex items-center justify-between gap-1 whitespace-nowrap">
             <span className="truncate font-semibold">선택 통화: {CURRENCY_INFO[baseCurrency]?.name || baseCurrency}</span>
-            <span className="text-xs text-blue-600 dark:text-blue-400 font-bold flex items-center gap-0.5 shrink-0">
-              <TrendingUp className="w-3.5 h-3.5" /> 실시간 기준율 적용
-            </span>
           </p>
         </div>
 
         {/* 환산 결과 */}
-        <div className="bg-gradient-to-br from-blue-50/70 to-indigo-50/50 dark:from-gray-900/80 dark:to-blue-950/30 p-3 rounded-2xl space-y-2 border border-blue-100/80 dark:border-gray-700">
-          <div className="flex justify-between items-center text-sm text-gray-500 pb-1.5 border-b border-gray-200/60 dark:border-gray-800 whitespace-nowrap">
+        <div className="bg-slate-50/90 dark:bg-gray-900/70 p-3.5 rounded-2xl space-y-2 border border-gray-200/70 dark:border-gray-700/80">
+          <div className="flex justify-between items-center text-[13px] text-gray-500 pb-2 border-b border-gray-200/70 dark:border-gray-800 whitespace-nowrap">
             <span className="font-extrabold text-gray-800 dark:text-gray-200 flex items-center gap-1">
-              <DollarSign className="w-4 h-4 text-blue-600 shrink-0" />
+              <DollarSign className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               환산 결과
             </span>
-            <span className="text-xs sm:text-sm font-bold text-blue-600 dark:text-blue-400">
+            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 tabular-nums">
               1 USD = {krwRate.toLocaleString()}원
             </span>
           </div>
 
           <div className="flex justify-between items-center py-0.5 gap-2">
             <div className="min-w-0">
-              <span className="text-sm font-extrabold text-gray-800 dark:text-gray-200 block whitespace-nowrap">USD (미국 달러)</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400 font-medium block whitespace-nowrap">면세한도 산출 기준 통화</span>
+              <span className="text-[13px] font-extrabold text-gray-800 dark:text-gray-200 block whitespace-nowrap">USD (미국 달러)</span>
+              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium block whitespace-nowrap">면세한도 산출 기준 통화</span>
             </div>
-            <span className="text-lg sm:text-xl font-black text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">
+            <span className="text-lg sm:text-xl font-black text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0 tabular-nums">
               ${usdAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
 
-          <div className="flex justify-between items-center pt-1.5 pb-0.5 border-t border-gray-200/50 dark:border-gray-800 gap-2">
+          <div className="flex justify-between items-center pt-2 pb-0.5 border-t border-gray-200/60 dark:border-gray-800 gap-2">
             <div className="min-w-0">
-              <span className="text-sm font-extrabold text-gray-800 dark:text-gray-200 block whitespace-nowrap">KRW (대한민국 원)</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400 font-medium block whitespace-nowrap">원화 환산 예상액</span>
+              <span className="text-[13px] font-extrabold text-gray-800 dark:text-gray-200 block whitespace-nowrap">KRW (대한민국 원)</span>
+              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium block whitespace-nowrap">원화 환산 예상액</span>
             </div>
-            <span className="text-lg sm:text-xl font-black text-gray-900 dark:text-white whitespace-nowrap shrink-0">
+            <span className="text-lg sm:text-xl font-black text-gray-900 dark:text-white whitespace-nowrap shrink-0 tabular-nums">
               {krwAmount.toLocaleString()}원
             </span>
           </div>
@@ -241,7 +237,7 @@ export const Screen6Calculator: React.FC = () => {
 
         {/* 환율 수동 조정 박스 */}
         <div className="pt-0.5">
-          <div className="text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300 mb-1 flex items-center justify-between gap-1 whitespace-nowrap">
+          <div className="text-xs sm:text-[13px] font-bold text-gray-700 dark:text-gray-300 mb-1.5 flex items-center justify-between gap-1 whitespace-nowrap">
             <span>환율 수동 조정 (원/달러)</span>
             <button
               type="button"
@@ -268,22 +264,25 @@ export const Screen6Calculator: React.FC = () => {
                 }
               }}
               placeholder="1,380"
-              className="w-full text-sm font-extrabold px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white min-w-0"
+              className="w-full text-sm font-extrabold tabular-nums px-3 py-2 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white min-w-0 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
             />
-            <span className="text-sm self-center text-gray-600 dark:text-gray-300 font-extrabold flex-shrink-0 whitespace-nowrap">원 / $</span>
+            <span className="text-xs sm:text-sm self-center text-gray-600 dark:text-gray-300 font-extrabold flex-shrink-0 whitespace-nowrap">원 / $</span>
           </div>
           {resetMsg && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-bold animate-in fade-in">
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1.5 font-bold animate-in fade-in">
               {resetMsg}
             </p>
           )}
         </div>
       </div>
 
-      {/* Info Tip */}
-      <div className="p-3 rounded-3xl bg-gray-100/70 dark:bg-gray-800/60 border border-gray-200/60 dark:border-gray-700 text-xs sm:text-sm text-gray-700 dark:text-gray-300 space-y-1">
-        <p className="font-extrabold text-gray-900 dark:text-gray-100">💡 환율 적용 안내</p>
-        <p className="text-xs sm:text-[13px] leading-snug break-keep">
+      {/* Info Tip - 면세리포트 현황박스와 동일한 둥근 모서리 박스 디자인 통일 */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-xs text-left space-y-1.5">
+        <p className="text-[13px] sm:text-sm font-extrabold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+          <span>💡</span>
+          <span>환율 적용 안내</span>
+        </p>
+        <p className="text-xs sm:text-[12.5px] text-gray-600 dark:text-gray-300 leading-[1.65] break-keep">
           관세청 입국 시 과세 기준 환율은 매주 일요일 고시되는 관세환율을 기준으로 적용됩니다. 위 계산기는 실시간 매매기준율 및 관세청 환율 변동 추이를 참고하여 근사치로 제공됩니다.
         </p>
       </div>

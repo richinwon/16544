@@ -47,6 +47,7 @@ export interface Receipt {
   inputType?: 'ai' | 'manual'; // 영수증 입력 방식 ('ai': AI추출, 'manual': 수기등록)
   items: ProductItem[];
   totalUSD: number;
+  totalTax?: number; // 영수증 전체 세금(VAT/Tax) 합계 (현지 통화 기준)
   createdAt: number;
   expiresAt?: number; // 최초 저장일(생성일, createdAt)로부터 30일 후 만료 타임스탬프(ms)
 }

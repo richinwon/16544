@@ -251,6 +251,7 @@ export const Screen2Camera: React.FC = () => {
           inputType: 'ai',
           items: parsed.items,
           totalUSD: Math.round(totalUSD * 100) / 100,
+          totalTax: parsed.totalTax > 0 ? parsed.totalTax : undefined,
           createdAt: Date.now() + idx
         };
 
@@ -298,21 +299,21 @@ export const Screen2Camera: React.FC = () => {
   return (
     <div className="p-2.5 sm:p-3 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-1 px-16">
+      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
         <button
           onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-1 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
+          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
         </button>
-        <h2 className="text-[15px] sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
-          <Camera className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+        <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+          <Camera className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400 shrink-0" />
           <span>영수증 AI 촬영 / 등록</span>
         </h2>
       </div>
 
-      {/* Travel Trip Folder Info Banner - 수동 폴더 생성 및 기본 placeholder 적용 */}
-      <div className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-xs space-y-2.5">
+      {/* Travel Trip Folder Info Banner - 면세리포트·환율계산기와 상단 시작 위치 및 둥근 모서리 박스 디자인 통일 */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between gap-1">
           {/* 좌측 텍스트 */}
           <div className="flex items-center gap-1.5 min-w-0">
