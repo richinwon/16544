@@ -148,7 +148,7 @@ export const Screen6Calculator: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="w-full h-[46px] px-2.5 rounded-2xl bg-gray-100 hover:bg-gray-200/80 dark:bg-gray-700 dark:hover:bg-gray-650 font-black text-base text-gray-900 dark:text-white flex items-center justify-between gap-1 border border-gray-200/50 dark:border-gray-600/50 transition-colors box-border"
+                className="w-full h-[46px] px-2.5 rounded-2xl bg-white/75 hover:bg-white/90 dark:bg-gray-700/75 dark:hover:bg-gray-700/90 backdrop-blur-sm font-black text-base text-gray-900 dark:text-white flex items-center justify-between gap-1 border border-gray-200/80 dark:border-gray-600/80 transition-colors box-border"
               >
                 <span className="truncate whitespace-nowrap">{baseCurrency} ({CURRENCY_INFO[baseCurrency]?.symbol})</span>
                 <ChevronDown className={`w-3.5 h-3.5 text-gray-500 flex-shrink-0 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />

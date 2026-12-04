@@ -13,7 +13,8 @@ import {
   ArrowLeft,
   Layers,
   MapPin,
-  X
+  X,
+  CheckCircle2
 } from 'lucide-react';
 import { ManualReceiptModal } from './ManualReceiptModal';
 import { CustomDatePicker } from './CustomDatePicker';
@@ -40,6 +41,11 @@ export const Screen2Camera: React.FC = () => {
 
   const [showRetryModal, setShowRetryModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
+  const [analysisResultModal, setAnalysisResultModal] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    onConfirm?: () => void;
+  } | null>(null);
 
   // 실시간 카메라 뷰파인더 연사 스트림 모달 상태
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -47,7 +53,7 @@ export const Screen2Camera: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  useScrollLock(showRetryModal || showManualModal || isCameraOpen);
+  useScrollLock(showRetryModal || showManualModal || isCameraOpen || !!analysisResultModal);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -269,17 +275,26 @@ export const Screen2Camera: React.FC = () => {
       // 영수증 저장 직후 모든 입력값(여행지 설정, 날짜, 촬영 이미지 등)을 기본값으로 깨끗하게 초기화
       resetAllCameraInputs();
 
-      // 저장 완료 후 사용자 안내 및 구매목록 화면(Screen 3)으로 즉시 전환
-      alert(`✨ 영수증 분석 완료!\n여행 폴더 [${fixedFolderName}]에 안전하게 저장되었습니다.`);
-      setCurrentScreen(3);
+      // 저장 완료 후 인앱 안내 모달 표시 (브라우저 '웹주소 내용:' 접두 문구 제거)
+      setAnalysisResultModal({
+        type: 'success',
+        message: `✨ 영수증 분석 완료!\n여행 폴더 [${fixedFolderName}]에 안전하게 저장되었습니다.`,
+        onConfirm: () => setCurrentScreen(3),
+      });
     } catch (err: any) {
       console.warn('Receipt AI analysis error:', err);
       const errMsg = String(err?.message || '');
       if (errMsg === 'NOT_RECEIPT_IMAGE' || errMsg === 'RECEIPT_RECOGNITION_FAILED') {
-        alert('영수증이 아닌 이미지로 판단되었습니다. 실제 영수증을 촬영해 주세요.');
-        setShowManualModal(true);
+        setAnalysisResultModal({
+          type: 'error',
+          message: '영수증이 아닌 이미지로 판단되었습니다. 실제 영수증을 촬영해 주세요.',
+          onConfirm: () => setShowManualModal(true),
+        });
       } else {
-        alert('AI 분석 중 오류가 발생했습니다. 다시 시도해 주세요.');
+        setAnalysisResultModal({
+          type: 'error',
+          message: 'AI 분석 중 오류가 발생했습니다. 다시 시도해 주세요.',
+        });
       }
     } finally {
       setIsAnalyzing(false);
@@ -669,6 +684,51 @@ export const Screen2Camera: React.FC = () => {
                 수기 입력 모드로 전환
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: AI 영수증 분석 결과 인앱 안내 팝업 (브라우저 주소 접두 문구 없음) */}
+      {analysisResultModal && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain"
+          onClick={() => {
+            const cb = analysisResultModal.onConfirm;
+            setAnalysisResultModal(null);
+            cb?.();
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-xs p-5 text-center shadow-2xl border border-gray-100 dark:border-gray-700 animate-in fade-in zoom-in-95 space-y-4"
+          >
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${
+                analysisResultModal.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              {analysisResultModal.type === 'success' ? (
+                <CheckCircle2 className="w-6 h-6" />
+              ) : (
+                <AlertTriangle className="w-6 h-6" />
+              )}
+            </div>
+            <p className="text-sm font-bold text-gray-900 dark:text-white leading-relaxed whitespace-pre-line break-keep">
+              {analysisResultModal.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const cb = analysisResultModal.onConfirm;
+                setAnalysisResultModal(null);
+                cb?.();
+              }}
+              className="w-full py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-colors"
+            >
+              확인
+            </button>
           </div>
         </div>
       )}

@@ -394,7 +394,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
               <button
                 type="button"
                 onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                className="flex-1 px-3 py-2.5 rounded-2xl bg-gray-100 hover:bg-gray-200/80 dark:bg-gray-700 dark:hover:bg-gray-650 font-bold text-xs text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/50 dark:border-gray-600/50 transition-colors min-w-0"
+                className="flex-1 px-3 py-2.5 rounded-2xl bg-white/75 hover:bg-white/90 dark:bg-gray-700/75 dark:hover:bg-gray-700/90 backdrop-blur-sm font-bold text-xs text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/80 dark:border-gray-600/80 transition-colors min-w-0"
               >
                 <span className="truncate">{CATEGORY_LABELS[manualCategory]}</span>
                 <ChevronDown className={`w-3.5 h-3.5 text-gray-500 shrink-0 transition-transform duration-200 ${isCategoryDropdownOpen ? 'rotate-180' : ''}`} />
@@ -552,7 +552,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
               <button
                 type="button"
                 onClick={() => setIsCurrencyDropdownOpen(!isCurrencyDropdownOpen)}
-                className="w-full px-2.5 py-2.5 rounded-2xl bg-gray-100 hover:bg-gray-200/80 dark:bg-gray-700 dark:hover:bg-gray-650 font-bold text-xs text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/50 dark:border-gray-600/50 transition-colors"
+                className="w-full px-2.5 py-2.5 rounded-2xl bg-white/75 hover:bg-white/90 dark:bg-gray-700/75 dark:hover:bg-gray-700/90 backdrop-blur-sm font-bold text-xs text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/80 dark:border-gray-600/80 transition-colors"
               >
                 <span>{manualCurrency}</span>
                 <ChevronDown className={`w-3.5 h-3.5 text-gray-500 transition-transform duration-200 ${isCurrencyDropdownOpen ? 'rotate-180' : ''}`} />

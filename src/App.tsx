@@ -48,12 +48,12 @@ export const MainApp: React.FC = () => {
     <div className="fixed inset-0 h-full max-h-full overflow-hidden bg-slate-100 dark:bg-slate-950 flex justify-center text-gray-900 dark:text-gray-100 transition-colors">
       {/* 480px width mobile wrapper container */}
       <div className="w-full max-w-[480px] h-full max-h-full overflow-hidden bg-slate-50 dark:bg-gray-900 shadow-2xl relative flex flex-col justify-between">
-        {/* 상단 고정 틀 및 브랜드 로고 */}
+        {/* 상단 고정 틀 및 브랜드 로고 (전체 바탕색과 자연스럽게 통일, 테두리선 제거 + 휴대폰 상태표시줄 최상단 노출) */}
         <header
-          className="shrink-0 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800 px-3.5 shadow-[0_2px_10px_rgba(0,0,0,0.04)] flex items-center justify-between"
+          className="shrink-0 z-40 bg-slate-50/95 dark:bg-gray-900/95 backdrop-blur-md px-3.5 flex items-center justify-between"
           style={{
-            paddingTop: 'max(env(safe-area-inset-top, 0px), 2px)',
-            paddingBottom: '5px',
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4px)',
+            paddingBottom: '4px',
           }}
         >
           <button

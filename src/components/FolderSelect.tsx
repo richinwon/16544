@@ -59,7 +59,7 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
         onClick={() => setIsOpen(!isOpen)}
         className={`max-w-full min-w-0 ${
           fitLongLabel ? 'px-2 py-1.5 gap-1' : 'px-2.5 py-1.5 gap-1.5'
-        } rounded-xl bg-white/95 hover:bg-white dark:bg-gray-800 dark:hover:bg-gray-750 font-bold ${buttonFontClass} text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/80 dark:border-gray-700 shadow-xs transition-colors`}
+        } rounded-xl bg-white/75 hover:bg-white/90 dark:bg-gray-800/75 dark:hover:bg-gray-800/90 backdrop-blur-sm font-bold ${buttonFontClass} text-gray-800 dark:text-white flex items-center justify-between border border-gray-200/80 dark:border-gray-700/80 shadow-xs transition-colors`}
       >
         <div className={`flex items-center ${fitLongLabel ? 'gap-1' : 'gap-1.5'} min-w-0`}>
           {showIcon &&
@@ -85,7 +85,7 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
             onTouchMove={(e) => e.preventDefault()}
             onWheel={(e) => e.preventDefault()}
           />
-          <div className="absolute left-0 top-10 z-[101] min-w-[170px] max-w-[240px] max-h-[220px] overflow-y-auto overscroll-contain bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
+          <div className="absolute left-0 top-10 z-[101] min-w-[170px] max-w-[240px] max-h-[220px] overflow-y-auto overscroll-contain bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-200/80 dark:border-gray-700/80 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
             {folders.map((folder) => {
               const isSelected = folder === selectedFolder;
               return (

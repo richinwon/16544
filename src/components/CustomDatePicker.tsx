@@ -114,7 +114,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           }
           setIsOpen(!isOpen);
         }}
-        className={`w-full px-2 py-1.5 rounded-xl bg-white/95 hover:bg-white dark:bg-gray-800 dark:hover:bg-gray-750 font-bold text-xs flex items-center justify-between gap-1 border border-gray-200/80 dark:border-gray-700 shadow-xs transition-colors ${
+        className={`w-full px-2 py-1.5 rounded-xl bg-white/75 hover:bg-white/90 dark:bg-gray-800/75 dark:hover:bg-gray-800/90 backdrop-blur-sm font-bold text-xs flex items-center justify-between gap-1 border border-gray-200/80 dark:border-gray-700/80 shadow-xs transition-colors ${
           isPlaceholder ? 'text-gray-400 dark:text-gray-500 font-normal' : 'text-gray-800 dark:text-white'
         }`}
       >
