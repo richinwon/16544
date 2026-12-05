@@ -22,7 +22,7 @@ export interface ProductItem {
   category: ProductCategory;
   customCategoryText?: string; // '기타' 선택 시 직접 입력 텍스트 (최대 5자)
   priceLocal: number;
-  currency: 'USD' | 'KRW' | 'JPY' | 'EUR' | 'CNY';
+  currency: string;
   priceUSD: number;
   quantity?: number; // 수량 (기본값: 1)
   taxLocal?: number;
@@ -74,6 +74,7 @@ export interface ExchangeRates {
   JPY: number; // 1 USD = x JPY
   EUR: number; // 1 USD = x EUR
   CNY: number; // 1 USD = x CNY
+  [currency: string]: number; // 전 세계 ISO 통화 코드 동적 환율 지원
 }
 
 export interface UserCredential {
@@ -246,4 +247,14 @@ export const CURRENCY_INFO: Record<string, { name: string; symbol: string; rateT
   MYR: { name: '말레이시아 링깃', symbol: 'RM', rateToUSD: 4.38 },
   TWD: { name: '대만 달러', symbol: 'NT$', rateToUSD: 32.0 },
   VND: { name: '베트남 동', symbol: '₫', rateToUSD: 25300 },
+  XPF: { name: '타히티 CFP 프랑', symbol: 'XPF', rateToUSD: 110 },
+  AED: { name: '아랍에미리트 디르함', symbol: 'AED', rateToUSD: 3.67 },
+  CZK: { name: '체코 코루나', symbol: 'Kč', rateToUSD: 23.4 },
+  HUF: { name: '헝가리 포린트', symbol: 'Ft', rateToUSD: 375 },
+  PLN: { name: '폴란드 즈워티', symbol: 'zł', rateToUSD: 4.02 },
+  DKK: { name: '덴마크 크로네', symbol: 'kr', rateToUSD: 6.88 },
+  NOK: { name: '노르웨이 크로네', symbol: 'kr', rateToUSD: 10.95 },
+  SEK: { name: '스웨덴 크로나', symbol: 'kr', rateToUSD: 10.68 },
+  MXN: { name: '멕시코 페소', symbol: 'MX$', rateToUSD: 19.9 },
+  MOP: { name: '마카오 파타카', symbol: 'MOP$', rateToUSD: 8.01 },
 };

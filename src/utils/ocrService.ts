@@ -1,4 +1,7 @@
 import type { ProductItem, ProductCategory } from '../types';
+import { CURRENCY_INFO } from '../types';
+import { calculateAutoTaxLocal } from './taxRateHelper';
+import { getCurrencyForCountry } from './countryCityData';
 
 export interface ParsedReceiptData {
   classification: 'RECEIPT' | 'NOT_RECEIPT' | 'UNCERTAIN';
@@ -8,7 +11,7 @@ export interface ParsedReceiptData {
   date?: string; // YYYY-MM-DD
   country?: string;
   city?: string;
-  currency: 'USD' | 'KRW' | 'JPY' | 'EUR' | 'CNY';
+  currency: string;
   totalLocal: number;
   totalTax: number;
   items: ProductItem[];
@@ -236,7 +239,7 @@ function resolveCategory(rawCategory: string | null | undefined, itemName: strin
  * - classification이 "RECEIPT"가 아니거나 필수 값(merchantName, totalAmount, items)이 누락된 경우
  *   절대 허구의 데이터를 만들지 않고 즉시 NOT_RECEIPT_IMAGE 에러를 발생시킵니다.
  */
-function validateAndConvertGeminiReceipt(rawJson: any): ParsedReceiptData {
+function validateAndConvertGeminiReceipt(rawJson: any, countryHint?: string): ParsedReceiptData {
   if (!rawJson || typeof rawJson !== 'object') {
     throw new Error('NOT_RECEIPT_IMAGE');
   }
@@ -283,23 +286,29 @@ function validateAndConvertGeminiReceipt(rawJson: any): ParsedReceiptData {
     purchaseDate = rawDate.trim();
   }
 
-  // 5. 통화(currency) 정규화 (한국 영수증은 KRW 기본 인식)
-  const rawCurrency = String(rawJson.currency || 'KRW').toUpperCase().trim();
-  const validCurrencies = ['KRW', 'JPY', 'USD', 'EUR', 'CNY'] as const;
-  const currency: 'USD' | 'KRW' | 'JPY' | 'EUR' | 'CNY' = (validCurrencies as readonly string[]).includes(rawCurrency)
-    ? (rawCurrency as 'USD' | 'KRW' | 'JPY' | 'EUR' | 'CNY')
-    : 'KRW';
+  // 5. 통화(currency) 정규화 (영수증 실제 ISO 3자리 통화 코드 그대로 반영, 미식별 시 국가 힌트 -> KRW 폴백)
+  const rawCurrency = String(rawJson.currency || '').toUpperCase().trim();
+  const currency: string = /^[A-Z]{3}$/.test(rawCurrency)
+    ? rawCurrency
+    : (getCurrencyForCountry(countryHint) || 'KRW');
+
+  let liveRateToUSD: number | undefined;
+  try {
+    const savedRatesRaw = localStorage.getItem('dutyfree_exchange_rates');
+    if (savedRatesRaw) {
+      const savedRates = JSON.parse(savedRatesRaw);
+      if (savedRates && Number.isFinite(savedRates[currency]) && savedRates[currency] > 0) {
+        liveRateToUSD = Number(savedRates[currency]);
+      }
+    }
+  } catch {
+    // ignore storage parse error
+  }
 
   const rateToUSD =
-    currency === 'KRW'
-      ? 1380
-      : currency === 'JPY'
-      ? 153.5
-      : currency === 'EUR'
-      ? 0.92
-      : currency === 'CNY'
-      ? 7.23
-      : 1;
+    currency === 'USD'
+      ? 1
+      : liveRateToUSD || CURRENCY_INFO[currency]?.rateToUSD || 1;
 
   // 6. 세금(tax) 파싱
   const totalTax = Number.isFinite(Number(rawJson.tax)) && Number(rawJson.tax) >= 0 ? Number(rawJson.tax) : 0;
@@ -363,6 +372,23 @@ function validateAndConvertGeminiReceipt(rawJson: any): ParsedReceiptData {
     throw new Error('NOT_RECEIPT_IMAGE');
   }
 
+  // 영수증에 품목별 세금이 없고 합산 세액만 있거나 세금이 미기입된 경우, 국가별 세율 기준으로 품목별 세금을 자동 산출
+  const hasAnyItemTax = items.some((it) => (Number(it.taxLocal) || 0) > 0);
+  if (!hasAnyItemTax) {
+    items.forEach((it) => {
+      if (it.priceLocal > 0) {
+        it.taxLocal = calculateAutoTaxLocal(it.priceLocal, countryHint, it.currency || currency, it.name);
+      }
+    });
+  }
+
+  // 최종 영수증 합산 세액도 품목별 세금 합계와 정합성 유지
+  const computedItemsTaxSum = items.reduce((sum, it) => sum + (Number(it.taxLocal) || 0), 0);
+  const finalTotalTax =
+    computedItemsTaxSum > 0
+      ? Math.round(computedItemsTaxSum * 100) / 100
+      : totalTax;
+
   return {
     classification: 'RECEIPT',
     rawText: `[Gemini Vision] ${merchantName} (${totalAmount} ${currency})`,
@@ -371,7 +397,7 @@ function validateAndConvertGeminiReceipt(rawJson: any): ParsedReceiptData {
     date: purchaseDate,
     currency,
     totalLocal: totalAmount,
-    totalTax,
+    totalTax: finalTotalTax,
     items,
   };
 }
@@ -392,7 +418,7 @@ const GEMINI_SYSTEM_INSTRUCTION = `당신은 실제 영수증 진위 판별 및 
 - merchantName: 영수증에 인쇄된 실제 상점명/가맹점명 (식별 불가 시 null)
 - purchaseDate: 영수증에 인쇄된 결제일 (반드시 "YYYY-MM-DD" 형식, 식별 불가 시 null)
 - totalAmount: 영수증의 최종 총 결제 금액 (콤마를 제외한 순수 숫자, 식별 불가 시 null)
-- currency: 영수증 통화 코드. 한국 영수증(원, ₩, KRW, 부가세, 가맹점 등)은 반드시 "KRW", 일본 영수증(¥, 円)은 "JPY", 미국/달러는 "USD", 유럽(€)은 "EUR", 중국(元, ¥)은 "CNY"로 설정하세요.
+- currency: 영수증에 인쇄된 실제 통화의 ISO 4217 3자리 대문자 코드. 예: 한국(원, ₩)="KRW", 일본(¥, 円)="JPY", 미국/팔라우($)="USD", 유로존(€)="EUR", 중국(元, RMB)="CNY", 태국(฿)="THB", 베트남(₫)="VND", 대만(NT$)="TWD", 영국(£)="GBP", 스위스="CHF", 호주(A$)="AUD", 캐나다(C$)="CAD", 싱가포르(S$)="SGD", 홍콩(HK$)="HKD", 말레이시아(RM)="MYR", 필리핀(₱)="PHP", 인도네시아(Rp)="IDR", 타히티/폴리네시아(F, XPF, CFP)="XPF", UAE="AED", 뉴질랜드(NZ$)="NZD", 튀르키예(₺)="TRY", 멕시코(MX$)="MXN" 등 실제 영수증 통화를 그대로 반환하세요.
 - tax: 영수증에 표시된 부가세/소비세/세금 합계 숫자 (없으면 0)
 - items: 영수증에 기재된 구매 품목 배열.
   * 각 품목은 name(품목명, 외국어인 경우 한국어로 자연스럽게 번역), category(카테고리 코드), tax(품목 세금 숫자, 없으면 0), price(해당 품목 결제 금액 숫자), quantity(수량 정수, 기본 1)를 포함합니다.
@@ -426,7 +452,7 @@ const GEMINI_RESPONSE_SCHEMA = {
     currency: {
       type: 'STRING',
       nullable: true,
-      description: '통화 코드: KRW, JPY, USD, EUR, CNY 중 하나',
+      description: '영수증 실제 통화의 ISO 4217 3자리 대문자 코드 (예: KRW, JPY, USD, EUR, CNY, THB, VND, TWD, GBP, CHF, AUD, CAD, SGD, HKD, XPF 등)',
     },
     tax: {
       type: 'NUMBER',
@@ -474,7 +500,8 @@ const GEMINI_RESPONSE_SCHEMA = {
  */
 export async function recognizeReceipt(
   imageSrc: string,
-  onProgress?: (progress: number, status: string) => void
+  onProgress?: (progress: number, status: string) => void,
+  countryHint?: string
 ): Promise<ParsedReceiptData> {
   onProgress?.(15, 'AI가 영수증을 분석 중입니다...');
 
@@ -613,7 +640,7 @@ export async function recognizeReceipt(
   onProgress?.(85, 'AI가 영수증을 분석 중입니다...');
 
   // 철저한 유효성 검증 (Guardrail) 수행
-  const validatedReceipt = validateAndConvertGeminiReceipt(rawJsonResult);
+  const validatedReceipt = validateAndConvertGeminiReceipt(rawJsonResult, countryHint);
 
   onProgress?.(100, '분석 완료!');
   return validatedReceipt;

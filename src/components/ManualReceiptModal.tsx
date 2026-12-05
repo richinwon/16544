@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import type { ProductCategory, ProductItem, Receipt } from '../types';
-import { CATEGORY_LABELS, CATEGORY_ORDER, generateFolderName, parseFolderName, cleanStoreName, isNonShoppingCategory } from '../types';
+import { CATEGORY_LABELS, CATEGORY_ORDER, CURRENCY_INFO, generateFolderName, parseFolderName, cleanStoreName, isNonShoppingCategory } from '../types';
 import { ChevronDown, Check, Plus, Minus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { CustomDatePicker } from './CustomDatePicker';
+import { SearchableSelect } from './SearchableSelect';
 import { useScrollLock } from '../utils/useScrollLock';
+import { calculateAutoTaxLocal } from '../utils/taxRateHelper';
+import { COUNTRY_LIST, COUNTRY_CITY_MAP, getCitiesForCountry, getCurrencyForCountry } from '../utils/countryCityData';
 
 interface ManualReceiptModalProps {
   isOpen: boolean;
@@ -50,7 +53,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
   const [manualCustomCategoryText, setManualCustomCategoryText] = useState('');
   const [manualPriceLocal, setManualPriceLocal] = useState('');
   const [manualTaxLocal, setManualTaxLocal] = useState('');
-  const [manualCurrency, setManualCurrency] = useState<'USD' | 'KRW' | 'JPY' | 'EUR' | 'CNY'>('JPY');
+  const [manualCurrency, setManualCurrency] = useState<string>('JPY');
   const [manualQuantity, setManualQuantity] = useState<number>(1);
   const [manualPerfumeMl, setManualPerfumeMl] = useState<number>(50);
   
@@ -77,6 +80,23 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
   }, [toastMessage]);
 
   // 카테고리 변경 시 향수 기본값(50ml), 주류 기본값(750ml) 및 기본 수량(1) 초기화
+  // 결제 금액/국가/통화 변경 시 국가별 세율에 맞춰 현지 세금(VAT) 자동 계산 및 기입
+  useEffect(() => {
+    if (isNonShoppingCategory(manualCategory)) return;
+    const price = parseNumericFromFormatted(manualPriceLocal);
+    if (price > 0) {
+      const autoTax = calculateAutoTaxLocal(
+        price,
+        `${manualCountry} ${manualCity}`,
+        manualCurrency,
+        manualItemName
+      );
+      setManualTaxLocal(autoTax > 0 ? formatNumericInputWithCommas(String(autoTax)) : '');
+    } else {
+      setManualTaxLocal('');
+    }
+  }, [manualPriceLocal, manualCountry, manualCity, manualCurrency, manualCategory, manualItemName]);
+
   const handleCategorySelect = (cat: ProductCategory) => {
     setManualCategory(cat);
     setIsCategoryDropdownOpen(false);
@@ -142,17 +162,10 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
       setManualCity(finalCity);
       setManualDate(finalDate);
 
-      // 국가명 기반 기본 화폐 단위 설정
-      if (finalCountry.includes('일본') || finalCity.includes('오사카') || finalCity.includes('도쿄') || finalCity.includes('후쿠오카') || finalCity.includes('오키나와')) {
-        setManualCurrency('JPY');
-      } else if (finalCountry.includes('미국') || finalCountry.includes('괌') || finalCountry.includes('사이판') || finalCountry.includes('하와이')) {
-        setManualCurrency('USD');
-      } else if (finalCountry.includes('중국')) {
-        setManualCurrency('CNY');
-      } else if (finalCountry.includes('프랑스') || finalCountry.includes('이탈리아') || finalCountry.includes('독일') || finalCountry.includes('스페인') || finalCountry.includes('유럽')) {
-        setManualCurrency('EUR');
-      } else if (finalCountry.includes('한국')) {
-        setManualCurrency('KRW');
+      // 국가명·도시명 기반 기본 현지 화폐 단위 자동 설정
+      const detectedCurr = getCurrencyForCountry(finalCountry, finalCity);
+      if (detectedCurr) {
+        setManualCurrency(detectedCurr);
       }
 
       setManualQuantity(1);
@@ -258,6 +271,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
       inputType: 'manual',
       items: [newItem],
       totalUSD: priceUSD,
+      totalTax: tax > 0 ? tax : undefined,
       createdAt: Date.now()
     };
 
@@ -331,30 +345,41 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
         </div>
 
         <form onSubmit={handleManualSubmit} className="space-y-3 text-left">
-          {/* 1. 국가명 & 도시명 */}
+          {/* 1. 국가명 & 도시명 (직접 입력 + 초성 점진 필터링 콤보박스) */}
           <div className="grid grid-cols-2 gap-2">
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-300 block mb-1">
                 국가명 *
               </label>
-              <input
-                type="text"
+              <SearchableSelect
                 value={manualCountry}
-                onChange={(e) => setManualCountry(e.target.value)}
-                placeholder="정확히입력"
-                className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-white placeholder:text-rose-500 dark:placeholder:text-rose-400 placeholder:font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                onChange={(nextCountry) => {
+                  setManualCountry(nextCountry);
+                  const mappedCities = COUNTRY_CITY_MAP[nextCountry.trim()];
+                  if (manualCity && mappedCities && !mappedCities.includes(manualCity)) {
+                    setManualCity('');
+                  }
+                  const matchedCurr = getCurrencyForCountry(nextCountry.trim());
+                  if (matchedCurr && COUNTRY_CITY_MAP[nextCountry.trim()]) {
+                    setManualCurrency(matchedCurr);
+                  }
+                }}
+                options={COUNTRY_LIST}
+                placeholder="국가 입력"
+                buttonClassName="pl-3 pr-7 py-2"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-300 block mb-1">
                 도시명 *
               </label>
-              <input
-                type="text"
+              <SearchableSelect
                 value={manualCity}
-                onChange={(e) => setManualCity(e.target.value)}
-                placeholder="입력"
-                className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                onChange={(nextCity) => setManualCity(nextCity)}
+                options={getCitiesForCountry(manualCountry)}
+                placeholder="도시 입력"
+                buttonClassName="pl-3 pr-7 py-2"
+                dropdownAlign="right"
               />
             </div>
           </div>
@@ -567,7 +592,7 @@ export const ManualReceiptModal: React.FC<ManualReceiptModalProps> = ({ isOpen, 
                     onWheel={(e) => e.preventDefault()}
                   />
                   <div className="absolute left-0 right-0 top-16 z-50 w-full max-h-[195px] overflow-y-auto overscroll-contain bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
-                    {(['USD', 'JPY', 'KRW', 'EUR', 'CNY'] as const).map((curr) => {
+                    {Array.from(new Set([...Object.keys(CURRENCY_INFO), manualCurrency])).map((curr) => {
                       const isSelected = curr === manualCurrency;
                       return (
                         <button

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { Receipt, ProductItem, ExchangeRates } from '../types';
 import { 
   loadFirebaseReceipts, 
@@ -14,7 +14,7 @@ import {
   RECEIPT_RETENTION_MS
 } from '../services/firebaseService';
 import { isFirebaseConfigured } from '../firebase';
-import { generateFolderName, cleanStoreName } from '../types';
+import { generateFolderName, cleanStoreName, CURRENCY_INFO } from '../types';
 
 interface AppContextType {
   username: string;
@@ -38,6 +38,7 @@ interface AppContextType {
   toggleDarkMode: () => void;
   currentScreen: number;
   setCurrentScreen: (screen: number) => void;
+  exitToastVisible: boolean;
   exchangeRates: ExchangeRates;
   convertCurrencyToUSD: (amount: number, currency: string) => number;
   convertUSDToKRW: (usd: number) => number;
@@ -92,9 +93,121 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isRegistered, setIsRegistered] = useState<boolean>(() => {
     return !!localStorage.getItem('dutyfree_username');
   });
-  const [currentScreen, setCurrentScreen] = useState<number>(() => {
-    return localStorage.getItem('dutyfree_username') ? 1 : 0;
-  });
+  const initialScreen = localStorage.getItem('dutyfree_username') ? 1 : 0;
+  const [currentScreen, setCurrentScreenState] = useState<number>(initialScreen);
+  const [exitToastVisible, setExitToastVisible] = useState<boolean>(false);
+  const currentScreenRef = useRef<number>(initialScreen);
+  const screenHistoryRef = useRef<number[]>([initialScreen]);
+  const lastBackPressRef = useRef<number>(0);
+  const exitToastTimerRef = useRef<number | null>(null);
+
+  const setCurrentScreen = useCallback((nextScreen: number) => {
+    if (nextScreen === currentScreenRef.current) return;
+    const prevScreen = currentScreenRef.current;
+    currentScreenRef.current = nextScreen;
+    setCurrentScreenState(nextScreen);
+
+    if (typeof window === 'undefined') return;
+
+    // 로그인 직후(0 -> 1) 또는 로그아웃(-> 0) 시 내부 스택 초기화
+    if (nextScreen === 0 || (prevScreen === 0 && nextScreen === 1)) {
+      screenHistoryRef.current = [nextScreen];
+      try {
+        window.history.replaceState({ appScreen: true, screen: nextScreen }, '');
+      } catch {
+        // ignore history errors
+      }
+      return;
+    }
+
+    const nextStack = [...screenHistoryRef.current, nextScreen];
+    if (nextStack.length > 30) nextStack.shift();
+    screenHistoryRef.current = nextStack;
+
+    try {
+      window.history.pushState({ appScreen: true, screen: nextScreen }, '');
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  // 휴대폰 하단/제스처 뒤로가기: 앱 내 이전 화면 이동 + 홈 화면 2초 내 2회 입력 시 종료
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isSharedReport = new URLSearchParams(window.location.search).get('view') === 'report';
+    if (isSharedReport) return;
+
+    try {
+      window.history.replaceState({ appGuard: true, screen: currentScreenRef.current }, '');
+      window.history.pushState({ appScreen: true, screen: currentScreenRef.current }, '');
+    } catch {
+      // ignore history errors
+    }
+
+    const handlePopState = (e: PopStateEvent) => {
+      if (screenHistoryRef.current.length > 1) {
+        screenHistoryRef.current = screenHistoryRef.current.slice(0, -1);
+        const prevScreen = screenHistoryRef.current[screenHistoryRef.current.length - 1];
+        currentScreenRef.current = prevScreen;
+        setCurrentScreenState(prevScreen);
+        if (e.state?.appGuard) {
+          try {
+            window.history.pushState({ appScreen: true, screen: prevScreen }, '');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      // 서브 화면인데 스택이 비어있는 경우 먼저 홈으로 이동
+      if (currentScreenRef.current !== 1 && currentScreenRef.current !== 0) {
+        currentScreenRef.current = 1;
+        screenHistoryRef.current = [1];
+        setCurrentScreenState(1);
+        try {
+          window.history.pushState({ appScreen: true, screen: 1 }, '');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      // 홈(또는 로그인) 화면에서 뒤로가기: 2초 내 2번 누르면 종료
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        setExitToastVisible(false);
+        if (exitToastTimerRef.current) {
+          window.clearTimeout(exitToastTimerRef.current);
+          exitToastTimerRef.current = null;
+        }
+        window.history.back();
+      } else {
+        lastBackPressRef.current = now;
+        setExitToastVisible(true);
+        if (exitToastTimerRef.current) {
+          window.clearTimeout(exitToastTimerRef.current);
+        }
+        exitToastTimerRef.current = window.setTimeout(() => {
+          setExitToastVisible(false);
+          exitToastTimerRef.current = null;
+        }, 2000);
+        try {
+          window.history.pushState({ appScreen: true, screen: currentScreenRef.current }, '');
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (exitToastTimerRef.current) {
+        window.clearTimeout(exitToastTimerRef.current);
+      }
+    };
+  }, []);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     return localStorage.getItem('dutyfree_darkmode') === 'true';
   });
@@ -426,8 +539,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const convertCurrencyToUSD = (amount: number, currency: string): number => {
-    if (currency === 'USD') return amount;
-    const rate = exchangeRates[currency as keyof ExchangeRates] || 1;
+    const upper = String(currency || 'USD').trim().toUpperCase();
+    if (!Number.isFinite(amount)) return 0;
+    if (upper === 'USD') return amount;
+    const liveRate = exchangeRates[upper];
+    const fallbackRate = CURRENCY_INFO[upper]?.rateToUSD;
+    const rate =
+      Number.isFinite(liveRate) && liveRate > 0
+        ? liveRate
+        : Number.isFinite(fallbackRate) && fallbackRate > 0
+        ? fallbackRate
+        : 1;
     return parseFloat((amount / rate).toFixed(2));
   };
 
@@ -670,6 +792,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleDarkMode,
         currentScreen,
         setCurrentScreen,
+        exitToastVisible,
         exchangeRates,
         convertCurrencyToUSD,
         convertUSDToKRW,

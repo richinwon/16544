@@ -93,9 +93,9 @@ export const Screen1Dashboard: React.FC = () => {
   const currentPreset = colorPresets.find(p => p.id === summaryBgColor) || colorPresets[0];
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-20">
+    <div className="px-2.5 sm:px-3 pt-1.5 space-y-3 pb-20">
       {/* Top Header: 홈 화면 좌측 상단 "반가워요~" 텍스트 표시 + 우측 로그아웃 버튼 유지 */}
-      <div className="pt-1.5 space-y-2">
+      <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5 text-left">
             반가워요, <span className="text-blue-600 dark:text-blue-400">{username}</span>님! ✈️

@@ -10,7 +10,6 @@ import {
   Trash2, 
   Sparkles, 
   AlertTriangle, 
-  ArrowLeft,
   Layers,
   MapPin,
   X,
@@ -18,6 +17,8 @@ import {
 } from 'lucide-react';
 import { ManualReceiptModal } from './ManualReceiptModal';
 import { CustomDatePicker } from './CustomDatePicker';
+import { SearchableSelect } from './SearchableSelect';
+import { COUNTRY_LIST, COUNTRY_CITY_MAP, getCitiesForCountry } from '../utils/countryCityData';
 
 export const Screen2Camera: React.FC = () => {
   const { 
@@ -65,7 +66,10 @@ export const Screen2Camera: React.FC = () => {
     const isCityInvalid = !manualCity || manualCity.trim() === '' || manualCity === '입력' || manualCity === '도시명:도시입력';
 
     if (isDateInvalid || isCountryInvalid || isCityInvalid) {
-      alert('저장 할 폴더 정보를 입력해 주세요!');
+      setAnalysisResultModal({
+        type: 'error',
+        message: '저장 할 폴더 정보를 입력해 주세요!',
+      });
       return false;
     }
     return true;
@@ -175,8 +179,11 @@ export const Screen2Camera: React.FC = () => {
       return;
     }
 
+    const fileList = Array.from(files);
+    e.target.value = '';
+
     const readers: Promise<string>[] = [];
-    Array.from(files).forEach((file) => {
+    fileList.forEach((file) => {
       readers.push(
         new Promise((resolve) => {
           const reader = new FileReader();
@@ -186,12 +193,9 @@ export const Screen2Camera: React.FC = () => {
       );
     });
 
+    // 한 장씩 촬영 모드에서도 기존 분석목록을 덮어쓰지 않고 계속 누적 추가
     Promise.all(readers).then((results) => {
-      if (isContinuousMode) {
-        setCapturedImages(prev => [...prev, ...results]);
-      } else {
-        setCapturedImages(results);
-      }
+      setCapturedImages((prev) => [...prev, ...results]);
     });
   };
 
@@ -217,10 +221,14 @@ export const Screen2Camera: React.FC = () => {
         const imgSrc = capturedImages[idx];
         setOcrStatus('AI가 영수증을 분석 중입니다...');
         
-        const parsed = await recognizeReceipt(imgSrc, (prog) => {
-          setOcrProgress(prog);
-          setOcrStatus('AI가 영수증을 분석 중입니다...');
-        });
+        const parsed = await recognizeReceipt(
+          imgSrc,
+          (prog) => {
+            setOcrProgress(prog);
+            setOcrStatus('AI가 영수증을 분석 중입니다...');
+          },
+          `${manualCountry} ${manualCity}`.trim()
+        );
 
         // 방어 로직: classification이 RECEIPT가 아니거나 필수 값(상점명, 총 금액, 품목)이 누락된 경우 즉시 거부
         if (
@@ -312,15 +320,9 @@ export const Screen2Camera: React.FC = () => {
     : '저장 폴더명';
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
+    <div className="px-2.5 sm:px-3 pt-1 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
-        <button
-          onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
-        </button>
+      <div className="relative flex items-center justify-center min-h-[32px] px-4">
         <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
           <Camera className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400 shrink-0" />
           <span>영수증 AI 촬영 / 등록</span>
@@ -367,31 +369,36 @@ export const Screen2Camera: React.FC = () => {
             />
           </div>
 
-          {/* 2. 국가명 입력란 */}
+          {/* 2. 국가명 콤보박스 (직접 입력 + 한글 초성 점진 필터링) */}
           <div className="min-w-0">
             <label className="text-[11px] text-gray-500 dark:text-gray-400 block mb-0.5 text-left font-bold">
               국가명 *
             </label>
-            <input
-              type="text"
+            <SearchableSelect
               value={manualCountry}
-              placeholder="정확히입력"
-              onChange={(e) => setManualCountry(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-xl bg-white/95 dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-white placeholder:text-rose-500 dark:placeholder:text-rose-400 placeholder:font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-xs"
+              onChange={(nextCountry) => {
+                setManualCountry(nextCountry);
+                const mappedCities = COUNTRY_CITY_MAP[nextCountry.trim()];
+                if (manualCity && mappedCities && !mappedCities.includes(manualCity)) {
+                  setManualCity('');
+                }
+              }}
+              options={COUNTRY_LIST}
+              placeholder="국가 입력"
             />
           </div>
 
-          {/* 3. 도시명 입력란 */}
+          {/* 3. 도시명 콤보박스 (선택 국가 연동 + 직접 입력 + 한글 초성 점진 필터링) */}
           <div className="min-w-0">
             <label className="text-[11px] text-gray-500 dark:text-gray-400 block mb-0.5 text-left font-bold">
               도시명 *
             </label>
-            <input
-              type="text"
+            <SearchableSelect
               value={manualCity}
-              placeholder="입력"
-              onChange={(e) => setManualCity(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-xl bg-white/95 dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-white placeholder-gray-400 placeholder:font-normal focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-xs"
+              onChange={(nextCity) => setManualCity(nextCity)}
+              options={getCitiesForCountry(manualCountry)}
+              placeholder="도시 입력"
+              dropdownAlign="right"
             />
           </div>
         </div>
@@ -676,8 +683,11 @@ export const Screen2Camera: React.FC = () => {
                 onClick={() => {
                   setShowRetryModal(false);
                   setFailCount(2);
-                  alert('수기 입력 모드로 전환합니다.');
-                  setShowManualModal(true);
+                  setAnalysisResultModal({
+                    type: 'error',
+                    message: '수기 입력 모드로 전환합니다.',
+                    onConfirm: () => setShowManualModal(true),
+                  });
                 }}
                 className="w-full py-2.5 rounded-2xl text-gray-500 dark:text-gray-400 font-semibold text-xs hover:bg-gray-100 dark:hover:bg-gray-700"
               >

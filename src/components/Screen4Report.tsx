@@ -4,7 +4,6 @@ import { calculateDuty } from '../utils/dutyCalculator';
 import { FolderSelect } from './FolderSelect';
 import { useScrollLock } from '../utils/useScrollLock';
 import { 
-  ArrowLeft, 
   PieChart,
   ShieldAlert, 
   ShieldCheck, 
@@ -25,7 +24,7 @@ declare global {
 }
 
 export const Screen4Report: React.FC = () => {
-  const { filteredReceipts, selectedFolder, setCurrentScreen, exchangeRates, updateExchangeRate } = useApp();
+  const { filteredReceipts, selectedFolder, exchangeRates, updateExchangeRate } = useApp();
   const reportRef = useRef<HTMLDivElement>(null);
 
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -293,20 +292,9 @@ export const Screen4Report: React.FC = () => {
   };
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
+    <div className="px-2.5 sm:px-3 pt-1 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
-        <button
-          onClick={() => {
-            if (typeof window !== 'undefined' && window.location.search) {
-              window.history.replaceState({}, '', window.location.pathname);
-            }
-            setCurrentScreen(1);
-          }}
-          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
-        </button>
+      <div className="relative flex items-center justify-center min-h-[32px] px-4">
         <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
           <PieChart className="w-4.5 h-4.5 text-purple-600 dark:text-purple-400 shrink-0" />
           <span>면세 리포트</span>
@@ -321,7 +309,7 @@ export const Screen4Report: React.FC = () => {
           {/* 상단 바: 좌측 폴더 선택박스 / 우측 면세 상태 배지 */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center min-w-0 flex-1 max-w-[60%]">
-              <FolderSelect useYellowFolderIcon={true} fitLongLabel={true} className="max-w-full" />
+              <FolderSelect theme="purple" useYellowFolderIcon={true} fitLongLabel={true} className="max-w-full" />
             </div>
 
             <div className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0 whitespace-nowrap ${

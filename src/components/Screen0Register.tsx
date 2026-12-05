@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { ShieldCheck, Plane, CheckCircle2, AlertCircle, KeyRound, Lock, Eye, EyeOff, HelpCircle, RotateCcw, X } from 'lucide-react';
+import { Plane, CheckCircle2, AlertCircle, KeyRound, Lock, Eye, EyeOff, HelpCircle, RotateCcw, X } from 'lucide-react';
 import { getFirebaseUserCredential, saveFirebaseUserCredential, deleteFirebaseUserAccount } from '../services/firebaseService';
 import { useScrollLock } from '../utils/useScrollLock';
 
@@ -372,13 +372,12 @@ export const Screen0Register: React.FC = () => {
     <div className="flex flex-col items-center justify-between min-h-[90vh] p-6 text-center">
       {/* Top Banner / Logo */}
       <div className="w-full flex flex-col items-center pt-6">
-        <div className="relative mb-4 flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-tr from-blue-600 to-indigo-500 shadow-xl shadow-blue-500/25 text-white">
-          <Plane className="w-10 h-10 transform -rotate-12" />
-          <div className="absolute -bottom-1 -right-1 bg-amber-400 p-1.5 rounded-full shadow-md text-amber-950">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-        </div>
-        <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
+        <img
+          src="/logo-travel-tax.png"
+          alt="여행비서 로고"
+          className="w-20 h-20 object-contain mb-3 logo-plane-float"
+        />
+        <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 dark:from-blue-400 dark:via-indigo-300 dark:to-violet-300 bg-clip-text text-transparent">
           여행비서
         </h1>
         {/* 요청사항: 해외여행필수품 / 스마트 AI 면세 계산 & 실시간 세금 예측 서비스 */}

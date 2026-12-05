@@ -3,7 +3,6 @@ import { useApp } from '../context/AppContext';
 import { CURRENCY_INFO } from '../types';
 import { useScrollLock } from '../utils/useScrollLock';
 import { 
-  ArrowLeft, 
   Coins, 
   ChevronDown, 
   Check, 
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 
 export const Screen6Calculator: React.FC = () => {
-  const { setCurrentScreen, exchangeRates, updateExchangeRate } = useApp();
+  const { exchangeRates, updateExchangeRate } = useApp();
   
   const [displayAmount, setDisplayAmount] = useState('100.00');
   const [baseCurrency, setBaseCurrency] = useState('USD');
@@ -38,9 +37,13 @@ export const Screen6Calculator: React.FC = () => {
           updateExchangeRate('KRW', freshKRW);
           setManualRateInput(Math.round(freshKRW).toLocaleString());
         }
-        if (data.rates.JPY) updateExchangeRate('JPY', Math.round(data.rates.JPY * 100) / 100);
-        if (data.rates.EUR) updateExchangeRate('EUR', Math.round(data.rates.EUR * 10000) / 10000);
-        if (data.rates.CNY) updateExchangeRate('CNY', Math.round(data.rates.CNY * 100) / 100);
+        Object.entries(data.rates as Record<string, number>).forEach(([code, val]) => {
+          if (code === 'KRW' || code === 'USD') return;
+          if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+            const rounded = val < 10 ? Math.round(val * 10000) / 10000 : Math.round(val * 100) / 100;
+            updateExchangeRate(code, rounded);
+          }
+        });
         setResetMsg(`실시간 매매기준율 반영 완료! (1$ = ${Math.round(data.rates.KRW).toLocaleString()}원)`);
       }
     } catch (err) {
@@ -103,7 +106,11 @@ export const Screen6Calculator: React.FC = () => {
   } else if (baseCurrency === 'KRW') {
     usdAmount = numAmount / (exchangeRates.KRW || 1380);
   } else {
-    const rate = CURRENCY_INFO[baseCurrency]?.rateToUSD || 1;
+    const liveRate = exchangeRates[baseCurrency];
+    const rate =
+      Number.isFinite(liveRate) && liveRate > 0
+        ? liveRate
+        : CURRENCY_INFO[baseCurrency]?.rateToUSD || 1;
     usdAmount = numAmount / rate;
   }
 
@@ -111,15 +118,9 @@ export const Screen6Calculator: React.FC = () => {
   const krwAmount = Math.round(usdAmount * krwRate);
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
+    <div className="px-2.5 sm:px-3 pt-1 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
-        <button
-          onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
-        </button>
+      <div className="relative flex items-center justify-center min-h-[32px] px-4">
         <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
           <Coins className="w-4.5 h-4.5 text-amber-500 shrink-0" />
           <span>실시간 환율계산기</span>

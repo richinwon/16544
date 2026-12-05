@@ -10,7 +10,7 @@ import { Screen6Calculator } from './components/Screen6Calculator';
 import { BottomNavigation } from './components/BottomNavigation';
 
 export const MainApp: React.FC = () => {
-  const { currentScreen, setCurrentScreen, isRegistered } = useApp();
+  const { currentScreen, setCurrentScreen, isRegistered, exitToastVisible } = useApp();
 
   // 공유된 면세 리포트 링크(?view=report)로 진입한 경우 즉시 리포트 카드 화면을 렌더링
   const isSharedReportView =
@@ -52,8 +52,8 @@ export const MainApp: React.FC = () => {
         <header
           className="shrink-0 z-40 bg-slate-50/95 dark:bg-gray-900/95 backdrop-blur-md px-3.5 flex items-center justify-between"
           style={{
-            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4px)',
-            paddingBottom: '4px',
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2px)',
+            paddingBottom: '0px',
           }}
         >
           <button
@@ -63,23 +63,16 @@ export const MainApp: React.FC = () => {
                 setCurrentScreen(1);
               }
             }}
-            className="flex items-center gap-2 group focus:outline-none"
+            className="flex items-center gap-1 group focus:outline-none"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50/90 dark:from-blue-950/60 dark:to-indigo-950/60 border border-blue-200/70 dark:border-blue-800/60 p-1 flex items-center justify-center shadow-xs group-active:scale-95 transition-transform">
-              <img
-                src="/logo-travel-tax.png"
-                alt="여행비서 로고"
-                className="w-full h-full object-contain logo-plane-float"
-              />
-            </div>
-            <div className="flex items-baseline gap-1.5 text-left">
-              <span className="text-[15px] font-black tracking-tight bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 dark:from-blue-400 dark:via-indigo-300 dark:to-violet-300 bg-clip-text text-transparent">
-                여행비서
-              </span>
-              <span className="text-[9.5px] font-bold tracking-wider uppercase text-gray-400 dark:text-gray-500">
-                TAX FREE
-              </span>
-            </div>
+            <img
+              src="/logo-travel-tax.png"
+              alt="여행비서 로고"
+              className="w-8 h-8 object-contain logo-plane-float group-active:scale-95 transition-transform"
+            />
+            <span className="text-[16px] font-black tracking-tight bg-gradient-to-r from-blue-700 via-indigo-600 to-violet-600 dark:from-blue-400 dark:via-indigo-300 dark:to-violet-300 bg-clip-text text-transparent">
+              여행비서
+            </span>
           </button>
         </header>
 
@@ -92,6 +85,16 @@ export const MainApp: React.FC = () => {
         >
           {renderScreen()}
         </main>
+        {exitToastVisible && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full bg-gray-900/90 dark:bg-gray-800/95 text-white text-xs font-bold shadow-xl backdrop-blur-sm whitespace-nowrap animate-in fade-in slide-in-from-bottom-2 duration-150 pointer-events-none"
+            style={{ bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' }}
+          >
+            뒤로가기를 한 번 더 누르면 종료됩니다
+          </div>
+        )}
         <BottomNavigation />
       </div>
     </div>

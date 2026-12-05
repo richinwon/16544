@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import type { Receipt, ProductItem, ProductCategory } from '../types';
-import { CATEGORY_LABELS, CATEGORY_TAX_RATES, CATEGORY_ORDER, generateFolderName, parseFolderName, cleanStoreName, isNonShoppingCategory, getItemCategoryDisplayLabel } from '../types';
+import { CATEGORY_LABELS, CATEGORY_TAX_RATES, CATEGORY_ORDER, CURRENCY_INFO, generateFolderName, parseFolderName, cleanStoreName, isNonShoppingCategory, getItemCategoryDisplayLabel } from '../types';
 import { calculateDuty } from '../utils/dutyCalculator';
 import { recognizeReceipt, compressReceiptThumbnail } from '../utils/ocrService';
 import * as XLSX from 'xlsx';
@@ -9,7 +9,6 @@ import { FolderSelect } from './FolderSelect';
 import { ManualReceiptModal } from './ManualReceiptModal';
 import { useScrollLock } from '../utils/useScrollLock';
 import { 
-  ArrowLeft, 
   Plus, 
   Trash2, 
   Receipt as ReceiptIcon, 
@@ -60,7 +59,7 @@ const REFUND_MINIMUMS: CountryRefundRule[] = [
   { code: 'TH', match: ['태국', '방콕', '푸켓', '치앙마이', '파타야'], minAmount: 2000, currency: 'THB', aggregation: 'same_day' },
   { code: 'VN', match: ['베트남', '다낭', '하노이', '호치민', '나트랑', '푸꾸옥'], minAmount: 2000000, currency: 'VND', aggregation: 'same_day' },
   { code: 'TW', match: ['대만', '타이베이', '가오슝', '타이중'], minAmount: 2000, currency: 'TWD', aggregation: 'same_day' },
-  { code: 'CN', match: ['중국', '상하이', '베이징', '광저우', '칭다오', '선전'], minAmount: 200, currency: 'CNY', aggregation: 'same_day' },
+  { code: 'CN', match: ['중국', '상하이', '베이징', '광저우', '칭다오', '심천'], minAmount: 200, currency: 'CNY', aggregation: 'same_day' },
   { code: 'SG', match: ['싱가포르'], minAmount: 100, currency: 'SGD', aggregation: 'same_day_store' },
   { code: 'ID', match: ['인도네시아', '발리', '자카르타'], minAmount: 500000, currency: 'IDR', aggregation: 'single' },
   { code: 'FR', match: ['프랑스', '파리', '니스', '리옹'], minAmount: 100.01, currency: 'EUR', aggregation: 'same_day' },
@@ -203,8 +202,7 @@ export const Screen3List: React.FC = () => {
     exchangeRates,
     tripDate,
     tripCountry,
-    tripCity,
-    setCurrentScreen 
+    tripCity
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'individual' | 'byConsumption' | 'byDate'>('individual');
@@ -253,6 +251,7 @@ export const Screen3List: React.FC = () => {
     message: string;
     onConfirm?: () => void;
   } | null>(null);
+  const [receiptIdToDelete, setReceiptIdToDelete] = useState<string | null>(null);
 
   const processDirectReceiptFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList || []);
@@ -283,7 +282,9 @@ export const Screen3List: React.FC = () => {
             reader.readAsDataURL(file);
           });
 
-          const parsed = await recognizeReceipt(imgSrc);
+          const parsedFolderHint = parseFolderName(selectedFolder);
+          const countryHint = `${tripCountry || parsedFolderHint.country || ''} ${tripCity || parsedFolderHint.city || ''}`.trim();
+          const parsed = await recognizeReceipt(imgSrc, undefined, countryHint);
           if (
             !parsed ||
             parsed.classification !== 'RECEIPT' ||
@@ -386,7 +387,7 @@ export const Screen3List: React.FC = () => {
   const [newItemCategory, setNewItemCategory] = useState<ProductCategory>('cosmetics_general');
   const [newItemCustomCategoryText, setNewItemCustomCategoryText] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
-  const [newItemCurrency, setNewItemCurrency] = useState<'USD' | 'JPY' | 'KRW' | 'EUR' | 'CNY'>('USD');
+  const [newItemCurrency, setNewItemCurrency] = useState<string>('USD');
   const [newItemQuantity, setNewItemQuantity] = useState<number>(1);
   const [newItemPerfumeMl, setNewItemPerfumeMl] = useState<number>(50);
   const [newItemTax, setNewItemTax] = useState('');
@@ -403,7 +404,7 @@ export const Screen3List: React.FC = () => {
   const [editCustomCategoryText, setEditCustomCategoryText] = useState('');
   const [editPriceLocal, setEditPriceLocal] = useState('');
   const [editTaxLocal, setEditTaxLocal] = useState('');
-  const [editCurrency, setEditCurrency] = useState<'USD' | 'JPY' | 'KRW' | 'EUR' | 'CNY'>('USD');
+  const [editCurrency, setEditCurrency] = useState<string>('USD');
   const [editQuantity, setEditQuantity] = useState<number>(1);
   const [editPerfumeMl, setEditPerfumeMl] = useState<number>(50);
   const [isEditCatDropdownOpen, setIsEditCatDropdownOpen] = useState(false);
@@ -561,7 +562,10 @@ export const Screen3List: React.FC = () => {
     });
 
     if (dataRows.length === 0) {
-      alert('다운로드할 구매 내역 품목이 없습니다.');
+      setDirectAnalysisModal({
+        type: 'error',
+        message: '다운로드할 구매 내역 품목이 없습니다.',
+      });
       return;
     }
 
@@ -684,6 +688,38 @@ export const Screen3List: React.FC = () => {
     return isForeignDecimal && !Number.isInteger(raw)
       ? raw.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : raw.toLocaleString('en-US');
+  };
+
+  // 글자 수에 따른 유동 폰트 크기 반환 헬퍼 (금액/환산액/세금 잘림 및 넘침 방지)
+  const getFluidTextSizeClass = (text: string, variant: 'amount' | 'sub'): string => {
+    const len = text.length;
+    if (variant === 'amount') {
+      if (len >= 18) return 'text-[11px] tracking-tighter';
+      if (len >= 14) return 'text-xs tracking-tight';
+      return 'text-[13.5px] sm:text-sm';
+    }
+    if (len >= 24) return 'text-[9px] tracking-tighter';
+    if (len >= 18) return 'text-[10px] tracking-tight';
+    return 'text-[11px]';
+  };
+
+  // 영수증 1건의 통화별 세금 합계 추출 (대분류·중분류·소분류 간 정합성 보장)
+  const getReceiptTaxByCurrency = (receipt: Receipt): Record<string, number> => {
+    const taxMap: Record<string, number> = {};
+    let hasItemTax = false;
+    receipt.items.forEach((it) => {
+      const curr = it.currency || 'USD';
+      const tLocal = Number(it.taxLocal) || 0;
+      if (tLocal > 0) {
+        taxMap[curr] = (taxMap[curr] || 0) + tLocal;
+        hasItemTax = true;
+      }
+    });
+    if (!hasItemTax && typeof receipt.totalTax === 'number' && receipt.totalTax > 0) {
+      const primaryCurr = receipt.items[0]?.currency || 'USD';
+      taxMap[primaryCurr] = receipt.totalTax;
+    }
+    return taxMap;
   };
 
   // 화폐 단위(코드) 기준 줄바꿈 및 자릿수에 따른 동적 폰트 축소 렌더러
@@ -1125,22 +1161,16 @@ export const Screen3List: React.FC = () => {
   const refundStatus = calculateRefundStatus();
 
   return (
-    <div className="p-2.5 sm:p-3 space-y-3 pb-24">
+    <div className="px-2.5 sm:px-3 pt-1 space-y-3 pb-24">
       {/* Top Header - 모든 서브 화면 1px 오차 없이 통일 */}
-      <div className="relative flex items-center justify-center min-h-[36px] pt-0.5 px-16">
-        <button
-          onClick={() => setCurrentScreen(1)}
-          className="absolute left-0 top-0.5 bottom-0 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 홈으로
-        </button>
+      <div className="relative flex items-center justify-center min-h-[32px] px-16">
         <h2 className="text-[17px] sm:text-[18px] font-extrabold tracking-tight text-gray-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
           <FileText className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>구매목록 확인 / 수정</span>
         </h2>
         <button
           onClick={() => setShowAddReceiptChoiceModal(true)}
-          className="absolute right-0 top-1 p-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold flex items-center gap-0.5 shadow-xs hover:bg-blue-700 active:scale-95 transition-all whitespace-nowrap shrink-0"
+          className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold flex items-center gap-0.5 shadow-xs hover:bg-blue-700 active:scale-95 transition-all whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5 shrink-0" /> 영수증 추가
         </button>
@@ -1187,10 +1217,10 @@ export const Screen3List: React.FC = () => {
       {activeTab === 'individual' && (
         <div className="space-y-2.5">
           {/* 상단 예상환급액 박스: 3개 탭 모두 동일한 박스 높이(min-h-[96px]) 및 초록색(emerald) 컨셉 통일 */}
-          <div className="relative z-30 min-h-[96px] py-2.5 px-2 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/80 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs flex flex-col justify-between gap-1.5">
-            <div className="w-full flex items-center justify-between gap-1.5">
-              {/* 좌측: 폴더 선택 박스(녹색 아이콘) - 국가명/도시명 최소 3글자 이상 온전 표시 + 초과 시 폰트 자동 축소 */}
-              <div className="relative z-40 flex items-center min-w-0 max-w-[58%]">
+          <div className="relative z-30 min-h-[96px] py-2.5 px-2 rounded-2xl bg-gradient-to-r from-emerald-50/90 to-teal-50/80 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs flex flex-col justify-between gap-1">
+            <div className="w-full flex items-start justify-between gap-1.5">
+              {/* 좌측: 폴더 선택 박스(녹색 아이콘) - 3개 탭 동일 위치 고정 + 초과 시 폰트 자동 축소 */}
+              <div className="relative z-40 flex items-center min-w-0 max-w-[58%] mt-1.5">
                 <FolderSelect className="max-w-full" theme="emerald" fitLongLabel={true} />
               </div>
 
@@ -1201,10 +1231,10 @@ export const Screen3List: React.FC = () => {
                     <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> 예상 환급액
                   </span>
                 </div>
-                <span className={`font-black mt-0.5 truncate max-w-full tracking-tight leading-snug ${
+                <span className={`font-black mt-0.5 truncate max-w-full tracking-tight leading-tight ${
                   refundStatus.amountStr.length > 16
-                    ? 'text-[17px] sm:text-[19px]'
-                    : 'text-[20px] sm:text-[24px]'
+                    ? 'text-[16px] sm:text-[18px]'
+                    : 'text-[19px] sm:text-[22px]'
                 } ${!refundStatus.isUnknownOrNonRefundable ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500'}`}>
                   {refundStatus.amountStr}
                 </span>
@@ -1221,7 +1251,7 @@ export const Screen3List: React.FC = () => {
                       handleExportExcel(selectedFolder, rList);
                     }}
                     title="선택된 폴더 구매내역 엑셀 다운로드"
-                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1 transition-colors shadow-xs active:scale-95 shrink-0"
+                    className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1 transition-colors shadow-xs active:scale-95 shrink-0"
                   >
                     <Download className="w-3 h-3" />
                     <span>엑셀 다운로드</span>
@@ -1251,18 +1281,20 @@ export const Screen3List: React.FC = () => {
             // 선택된 여행 폴더(selectedFolder)만 필터링하여 표시
             (folders.includes(selectedFolder) ? [selectedFolder] : folders).map((folderName) => {
               const rList = folderReceiptsMap[folderName] || [];
+              const folderTotalUSD = rList.reduce((acc, r) => acc + (r.totalUSD || 0), 0);
               const isSelected = selectedFolder === folderName;
               const isCollapsed = !!collapsedFolders[folderName];
               const sortOrder = individualFolderDateSort[folderName] || 'asc'; // 기본 오름차순
 
-              // Calculate totals in original/local currency, shopping receipt tax sum & group by date
+              // Calculate totals in original/local currency, receipt tax sum (all receipts, country-agnostic) & group by date
               const totalsByCurrency: Record<string, number> = {};
-              const folderShoppingTaxByCurrency: Record<string, number> = {};
+              const folderTaxByCurrency: Record<string, number> = {};
               const dateGroupsMap: Record<
                 string,
                 {
                   totalUSD: number;
                   byCurrency: Record<string, number>;
+                  taxByCurrency: Record<string, number>;
                   receipts: Receipt[];
                 }
               > = {};
@@ -1270,50 +1302,30 @@ export const Screen3List: React.FC = () => {
               rList.forEach((r) => {
                 const d = r.date || '날짜 미상';
                 if (!dateGroupsMap[d]) {
-                  dateGroupsMap[d] = { totalUSD: 0, byCurrency: {}, receipts: [] };
+                  dateGroupsMap[d] = { totalUSD: 0, byCurrency: {}, taxByCurrency: {}, receipts: [] };
                 }
                 dateGroupsMap[d].receipts.push(r);
                 dateGroupsMap[d].totalUSD += r.totalUSD || 0;
-
-                const shoppingItems = r.items.filter((it) => !isNonShoppingCategory(it.category));
-                let receiptItemShoppingTaxSum = 0;
 
                 r.items.forEach((it) => {
                   const curr = it.currency || 'USD';
                   const pLocal = Number(it.priceLocal) || 0;
                   totalsByCurrency[curr] = (totalsByCurrency[curr] || 0) + pLocal;
                   dateGroupsMap[d].byCurrency[curr] = (dateGroupsMap[d].byCurrency[curr] || 0) + pLocal;
-
-                  if (!isNonShoppingCategory(it.category)) {
-                    const tLocal = Number(it.taxLocal) || 0;
-                    if (tLocal > 0) {
-                      folderShoppingTaxByCurrency[curr] = (folderShoppingTaxByCurrency[curr] || 0) + tLocal;
-                      receiptItemShoppingTaxSum += tLocal;
-                    }
-                  }
                 });
 
-                // 영수증 내 품목별 세금값이 없고 영수증 전체 세금(totalTax)만 존재하는 쇼핑 영수증인 경우 반영
-                if (
-                  shoppingItems.length > 0 &&
-                  receiptItemShoppingTaxSum === 0 &&
-                  typeof r.totalTax === 'number' &&
-                  r.totalTax > 0
-                ) {
-                  const primaryShoppingCurr = shoppingItems[0]?.currency || 'USD';
-                  folderShoppingTaxByCurrency[primaryShoppingCurr] =
-                    (folderShoppingTaxByCurrency[primaryShoppingCurr] || 0) + r.totalTax;
-                }
+                const rTaxMap = getReceiptTaxByCurrency(r);
+                Object.entries(rTaxMap).forEach(([curr, tAmt]) => {
+                  if (tAmt > 0) {
+                    folderTaxByCurrency[curr] = (folderTaxByCurrency[curr] || 0) + tAmt;
+                    dateGroupsMap[d].taxByCurrency[curr] = (dateGroupsMap[d].taxByCurrency[curr] || 0) + tAmt;
+                  }
+                });
               });
 
               const currencyEntries = Object.entries(totalsByCurrency);
-              const folderCheckText = `${folderName} ${rList[0]?.country || ''} ${rList[0]?.city || ''}`.toUpperCase();
-              const isRefundableCountryFolder = REFUND_MINIMUMS.some((rule) =>
-                rule.match.some((keyword) => folderCheckText.includes(keyword.toUpperCase()))
-              );
-              const folderShoppingTaxEntries = isRefundableCountryFolder
-                ? Object.entries(folderShoppingTaxByCurrency).filter(([, amt]) => amt > 0)
-                : [];
+              const folderTaxEntries = Object.entries(folderTaxByCurrency).filter(([, amt]) => amt > 0);
+              const folderKrwText = `≈ ${convertUSDToKRW(folderTotalUSD).toLocaleString()}원`;
               const sortedDateKeys = Object.keys(dateGroupsMap).sort((a, b) =>
                 sortOrder === 'asc' ? a.localeCompare(b) : b.localeCompare(a)
               );
@@ -1333,7 +1345,7 @@ export const Screen3List: React.FC = () => {
                       setSelectedFolder(folderName);
                       toggleFolderCollapse(folderName);
                     }}
-                    className="px-2 py-2.5 sm:px-2.5 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
+                    className="px-2 py-2 sm:px-2.5 bg-emerald-50/40 dark:bg-gray-900/60 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-gray-900 transition-colors"
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
@@ -1381,21 +1393,32 @@ export const Screen3List: React.FC = () => {
                         {currencyEntries.length === 0 ? (
                           <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">0</span>
                         ) : (
-                          <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight tabular-nums">
-                            {currencyEntries.map(([curr, amt]) => (
-                              <span key={curr} className="whitespace-nowrap">
-                                {curr} {formatLocalCurrencyPrice(amt, curr)}
-                              </span>
-                            ))}
+                          <div className="font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight tabular-nums">
+                            {currencyEntries.map(([curr, amt]) => {
+                              const lineText = `${curr} ${formatLocalCurrencyPrice(amt, curr)}`;
+                              return (
+                                <span key={curr} className={`whitespace-nowrap ${getFluidTextSizeClass(lineText, 'amount')}`}>
+                                  {lineText}
+                                </span>
+                              );
+                            })}
                           </div>
                         )}
-                        {folderShoppingTaxEntries.length > 0 && (
-                          <div className="text-[11px] text-gray-400 font-medium mt-0.5 flex flex-col items-end leading-tight tabular-nums">
-                            {folderShoppingTaxEntries.map(([curr, taxAmt]) => (
-                              <span key={curr} className="whitespace-nowrap">
-                                세금 {curr} {formatLocalCurrencyPrice(taxAmt, curr)}
-                              </span>
-                            ))}
+                        {currencyEntries.length > 0 && (
+                          <p className={`${getFluidTextSizeClass(folderKrwText, 'sub')} text-gray-400 font-medium leading-tight whitespace-nowrap tabular-nums`}>
+                            {folderKrwText}
+                          </p>
+                        )}
+                        {folderTaxEntries.length > 0 && (
+                          <div className="text-gray-400 font-medium flex flex-col items-end leading-tight tabular-nums">
+                            {folderTaxEntries.map(([curr, taxAmt]) => {
+                              const taxText = `세금 ${curr} ${formatLocalCurrencyPrice(taxAmt, curr)}`;
+                              return (
+                                <span key={curr} className={`whitespace-nowrap ${getFluidTextSizeClass(taxText, 'sub')}`}>
+                                  {taxText}
+                                </span>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -1419,6 +1442,8 @@ export const Screen3List: React.FC = () => {
                           const dateExpandKey = `${folderName}__${dateStr}`;
                           const isDateExpanded = !!expandedIndividualDates[dateExpandKey];
                           const dCurrEntries = Object.entries(dGroup.byCurrency);
+                          const dTaxEntries = Object.entries(dGroup.taxByCurrency).filter(([, amt]) => amt > 0);
+                          const dKrwText = `≈ ${convertUSDToKRW(dGroup.totalUSD).toLocaleString()}원`;
 
                           // 날짜 내부 영수증 목록도 선택된 오름차순/내림차순(영수증 시간 createdAt 기준)으로 정렬
                           const sortedReceiptsInDate = [...dGroup.receipts].sort((a, b) => {
@@ -1440,7 +1465,7 @@ export const Screen3List: React.FC = () => {
                                     [dateExpandKey]: !prev[dateExpandKey],
                                   }))
                                 }
-                                className="p-2.5 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                className="px-2.5 py-2 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 cursor-pointer transition-all flex items-center justify-between gap-2"
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1454,16 +1479,31 @@ export const Screen3List: React.FC = () => {
 
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <div className="text-right">
-                                    <div className="text-sm sm:text-[15px] font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight tabular-nums">
-                                      {dCurrEntries.map(([curr, amt]) => (
-                                        <span key={curr} className="whitespace-nowrap">
-                                          {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                        </span>
-                                      ))}
+                                    <div className="font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight tabular-nums">
+                                      {dCurrEntries.map(([curr, amt]) => {
+                                        const lineText = `${curr} ${formatLocalCurrencyPrice(amt, curr)}`;
+                                        return (
+                                          <span key={curr} className={`whitespace-nowrap ${getFluidTextSizeClass(lineText, 'amount')}`}>
+                                            {lineText}
+                                          </span>
+                                        );
+                                      })}
                                     </div>
-                                    <p className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums">
-                                      ≈ ${dGroup.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                    <p className={`${getFluidTextSizeClass(dKrwText, 'sub')} text-gray-400 font-medium leading-tight whitespace-nowrap tabular-nums`}>
+                                      {dKrwText}
                                     </p>
+                                    {dTaxEntries.length > 0 && (
+                                      <div className="text-gray-400 font-medium flex flex-col items-end leading-tight tabular-nums">
+                                        {dTaxEntries.map(([curr, taxAmt]) => {
+                                          const taxText = `세금 ${curr} ${formatLocalCurrencyPrice(taxAmt, curr)}`;
+                                          return (
+                                            <span key={curr} className={`whitespace-nowrap ${getFluidTextSizeClass(taxText, 'sub')}`}>
+                                              {taxText}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
                                   </div>
                                   <div className="text-gray-400">
                                     {isDateExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1487,27 +1527,13 @@ export const Screen3List: React.FC = () => {
                                       0
                                     );
                                     const receiptByCurr: Record<string, number> = {};
-                                    const receiptTaxByCurr: Record<string, number> = {};
-                                    const shoppingItemsInReceipt = receipt.items.filter((it) => !isNonShoppingCategory(it.category));
                                     receipt.items.forEach((it) => {
                                       const c = it.currency || 'USD';
                                       receiptByCurr[c] = (receiptByCurr[c] || 0) + (Number(it.priceLocal) || 0);
-                                      if (!isNonShoppingCategory(it.category)) {
-                                        const t = Number(it.taxLocal) || 0;
-                                        if (t > 0) {
-                                          receiptTaxByCurr[c] = (receiptTaxByCurr[c] || 0) + t;
-                                        }
-                                      }
                                     });
                                     const rCurrEntries = Object.entries(receiptByCurr);
-                                    const rTaxEntries = Object.entries(receiptTaxByCurr).filter(([, amt]) => amt > 0);
-                                    const fallbackTotalTax =
-                                      shoppingItemsInReceipt.length > 0 &&
-                                      rTaxEntries.length === 0 &&
-                                      typeof receipt.totalTax === 'number' &&
-                                      receipt.totalTax > 0
-                                        ? { curr: shoppingItemsInReceipt[0]?.currency || rCurrEntries[0]?.[0] || 'USD', amt: receipt.totalTax }
-                                        : null;
+                                    const rTaxEntries = Object.entries(getReceiptTaxByCurrency(receipt)).filter(([, amt]) => amt > 0);
+                                    const rKrwText = `≈ ${convertUSDToKRW(receipt.totalUSD || 0).toLocaleString()}원`;
 
                                     return (
                                       <div
@@ -1522,7 +1548,7 @@ export const Screen3List: React.FC = () => {
                                             allowReceiptEdit: true,
                                           })
                                         }
-                                        className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-emerald-300 dark:hover:border-emerald-700 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-gray-800 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-emerald-300 dark:hover:border-emerald-700 cursor-pointer transition-all flex items-center justify-between gap-2"
                                       >
                                         <div className="flex items-center gap-2 min-w-0">
                                           {isAiExtracted ? (
@@ -1554,26 +1580,31 @@ export const Screen3List: React.FC = () => {
                                         </div>
 
                                         <div className="text-right shrink-0 whitespace-nowrap">
-                                          <div className="text-[13.5px] sm:text-sm font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight tabular-nums">
-                                            {rCurrEntries.map(([curr, amt]) => (
-                                              <span key={curr}>
-                                                {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                              </span>
-                                            ))}
-                                          </div>
-                                          {rTaxEntries.length > 0 ? (
-                                            <div className="text-[11px] text-gray-400 font-medium mt-0.5 flex flex-col items-end leading-tight tabular-nums">
-                                              {rTaxEntries.map(([curr, taxAmt]) => (
-                                                <span key={curr}>
-                                                  세금 {curr} {formatLocalCurrencyPrice(taxAmt, curr)}
+                                          <div className="font-black text-emerald-600 dark:text-emerald-400 flex flex-col items-end leading-tight tabular-nums">
+                                            {rCurrEntries.map(([curr, amt]) => {
+                                              const lineText = `${curr} ${formatLocalCurrencyPrice(amt, curr)}`;
+                                              return (
+                                                <span key={curr} className={getFluidTextSizeClass(lineText, 'amount')}>
+                                                  {lineText}
                                                 </span>
-                                              ))}
+                                              );
+                                            })}
+                                          </div>
+                                          <p className={`${getFluidTextSizeClass(rKrwText, 'sub')} text-gray-400 font-medium leading-tight tabular-nums`}>
+                                            {rKrwText}
+                                          </p>
+                                          {rTaxEntries.length > 0 && (
+                                            <div className="text-gray-400 font-medium flex flex-col items-end leading-tight tabular-nums">
+                                              {rTaxEntries.map(([curr, taxAmt]) => {
+                                                const taxText = `세금 ${curr} ${formatLocalCurrencyPrice(taxAmt, curr)}`;
+                                                return (
+                                                  <span key={curr} className={getFluidTextSizeClass(taxText, 'sub')}>
+                                                    {taxText}
+                                                  </span>
+                                                );
+                                              })}
                                             </div>
-                                          ) : fallbackTotalTax ? (
-                                            <p className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight tabular-nums">
-                                              세금 {fallbackTotalTax.curr} {formatLocalCurrencyPrice(fallbackTotalTax.amt, fallbackTotalTax.curr)}
-                                            </p>
-                                          ) : null}
+                                          )}
                                         </div>
                                       </div>
                                     );
@@ -1598,8 +1629,8 @@ export const Screen3List: React.FC = () => {
         <div className="space-y-2.5">
           {/* 상단 폴더 선택 박스: 3개 탭 모두 동일한 높이(min-h-[96px]) 및 국가명·도시명 3글자+ 온전 표시 */}
           <div className="relative z-30 min-h-[96px] py-2.5 px-2 rounded-2xl bg-gradient-to-r from-[#f3effd] to-[#ebe4fa] dark:from-[#2c2147]/70 dark:to-[#221938]/70 border border-[#d6c8f5] dark:border-[#4b3878] shadow-xs flex flex-col justify-between gap-1.5">
-            <div className="w-full flex items-center justify-between gap-1.5">
-              <div className="relative z-40 flex items-center min-w-0 max-w-[58%]">
+            <div className="w-full flex items-start justify-between gap-1.5">
+              <div className="relative z-40 flex items-center min-w-0 max-w-[58%] mt-1.5">
                 <FolderSelect className="max-w-full" theme="purple" fitLongLabel={true} />
               </div>
 
@@ -1913,8 +1944,8 @@ export const Screen3List: React.FC = () => {
         <div className="space-y-2.5">
           {/* 상단 여행폴더 선택 박스: 3개 탭 모두 동일한 높이(min-h-[96px]) 및 국가명·도시명 3글자+ 온전 표시 */}
           <div className="relative z-30 min-h-[96px] py-2.5 px-2 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/80 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-100 dark:border-blue-900/50 shadow-xs flex flex-col justify-between gap-1.5">
-            <div className="w-full flex items-center justify-between gap-1.5">
-              <div className="relative z-40 flex items-center min-w-0 max-w-[58%]">
+            <div className="w-full flex items-start justify-between gap-1.5">
+              <div className="relative z-40 flex items-center min-w-0 max-w-[58%] mt-1.5">
                 <FolderSelect className="max-w-full" theme="blue" fitLongLabel={true} />
               </div>
 
@@ -2055,7 +2086,7 @@ export const Screen3List: React.FC = () => {
                                     [dateExpandKey]: !prev[dateExpandKey],
                                   }))
                                 }
-                                className="p-2.5 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                className="px-2.5 py-2 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 cursor-pointer transition-all flex items-center justify-between gap-2"
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -2069,16 +2100,24 @@ export const Screen3List: React.FC = () => {
 
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <div className="text-right">
-                                    <div className="text-sm sm:text-[15px] font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight tabular-nums">
-                                      {dCurrEntries.map(([curr, amt]) => (
-                                        <span key={curr} className="whitespace-nowrap">
-                                          {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                        </span>
-                                      ))}
+                                    <div className="font-black text-gray-900 dark:text-white flex flex-col items-end leading-tight tabular-nums">
+                                      {dCurrEntries.map(([curr, amt]) => {
+                                        const lineText = `${curr} ${formatLocalCurrencyPrice(amt, curr)}`;
+                                        return (
+                                          <span key={curr} className={`whitespace-nowrap ${getFluidTextSizeClass(lineText, 'amount')}`}>
+                                            {lineText}
+                                          </span>
+                                        );
+                                      })}
                                     </div>
-                                    <p className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums">
-                                      ≈ ${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                    </p>
+                                    {(() => {
+                                      const usdKrwText = `≈ $${dInfo.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${convertUSDToKRW(dInfo.totalUSD).toLocaleString()}원)`;
+                                      return (
+                                        <p className={`${getFluidTextSizeClass(usdKrwText, 'sub')} text-gray-400 font-medium leading-tight whitespace-nowrap tabular-nums`}>
+                                          {usdKrwText}
+                                        </p>
+                                      );
+                                    })()}
                                   </div>
                                   <div className="text-gray-400">
                                     {isDateExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -2105,7 +2144,7 @@ export const Screen3List: React.FC = () => {
                                             allowReceiptEdit: false,
                                           })
                                         }
-                                        className="px-2.5 py-2 rounded-xl bg-white dark:bg-gray-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-all flex items-center justify-between gap-2"
+                                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-gray-800 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-gray-100 dark:border-gray-700/60 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-all flex items-center justify-between gap-2"
                                       >
                                         <div className="flex items-center gap-2 min-w-0">
                                           {bucket.isAiExtracted ? (
@@ -2137,16 +2176,24 @@ export const Screen3List: React.FC = () => {
                                         </div>
 
                                         <div className="text-right shrink-0 whitespace-nowrap">
-                                          <div className="text-[13.5px] sm:text-sm font-black text-blue-600 dark:text-blue-400 flex flex-col items-end leading-tight tabular-nums">
-                                            {bCurrEntries.map(([curr, amt]) => (
-                                              <span key={curr}>
-                                                {curr} {formatLocalCurrencyPrice(amt, curr)}
-                                              </span>
-                                            ))}
+                                          <div className="font-black text-blue-600 dark:text-blue-400 flex flex-col items-end leading-tight tabular-nums">
+                                            {bCurrEntries.map(([curr, amt]) => {
+                                              const lineText = `${curr} ${formatLocalCurrencyPrice(amt, curr)}`;
+                                              return (
+                                                <span key={curr} className={getFluidTextSizeClass(lineText, 'amount')}>
+                                                  {lineText}
+                                                </span>
+                                              );
+                                            })}
                                           </div>
-                                          <p className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums">
-                                            ≈ ${bucket.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                          </p>
+                                          {(() => {
+                                            const usdKrwText = `≈ $${bucket.totalUSD.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${convertUSDToKRW(bucket.totalUSD).toLocaleString()}원)`;
+                                            return (
+                                              <p className={`${getFluidTextSizeClass(usdKrwText, 'sub')} text-gray-400 font-medium leading-tight whitespace-nowrap tabular-nums`}>
+                                                {usdKrwText}
+                                              </p>
+                                            );
+                                          })()}
                                         </div>
                                       </div>
                                     );
@@ -2240,12 +2287,7 @@ export const Screen3List: React.FC = () => {
                     {selectedReceiptItemsPopup.allowReceiptEdit && liveReceipt && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm('이 영수증을 삭제하시겠습니까?')) {
-                            deleteReceipt(liveReceipt.id);
-                            setSelectedReceiptItemsPopup(null);
-                          }
-                        }}
+                        onClick={() => setReceiptIdToDelete(liveReceipt.id)}
                         className="p-1.5 rounded-full text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                         title="영수증 삭제"
                       >
@@ -2373,16 +2415,25 @@ export const Screen3List: React.FC = () => {
                                 >
                                   {fullPriceText}
                                 </div>
-                                <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums">
-                                  {popupTheme === 'emerald' || popupTheme === 'purple'
-                                    ? `≈ ${convertUSDToKRW(item.priceUSD || 0).toLocaleString()}원`
-                                    : `≈ $${(item.priceUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`}
-                                </div>
-                                {(item.taxLocal ?? 0) > 0 && (
-                                  <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums">
-                                    세금 {item.currency} {formatLocalCurrencyPrice(item.taxLocal || 0, item.currency || 'USD')}
-                                  </div>
-                                )}
+                                {(() => {
+                                  const convText =
+                                    popupTheme === 'emerald' || popupTheme === 'purple'
+                                      ? `≈ ${convertUSDToKRW(item.priceUSD || 0).toLocaleString()}원`
+                                      : `≈ $${(item.priceUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${convertUSDToKRW(item.priceUSD || 0).toLocaleString()}원)`;
+                                  return (
+                                    <div className={`${getFluidTextSizeClass(convText, 'sub')} text-gray-400 font-medium mt-0.5 leading-tight whitespace-nowrap tabular-nums`}>
+                                      {convText}
+                                    </div>
+                                  );
+                                })()}
+                                {popupTheme !== 'blue' && (item.taxLocal ?? 0) > 0 && (() => {
+                                  const taxText = `세금 ${item.currency} ${formatLocalCurrencyPrice(item.taxLocal || 0, item.currency || 'USD')}`;
+                                  return (
+                                    <div className={`${getFluidTextSizeClass(taxText, 'sub')} text-gray-400 font-medium leading-tight whitespace-nowrap tabular-nums`}>
+                                      {taxText}
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               {selectedReceiptItemsPopup.allowReceiptEdit && (
@@ -2727,7 +2778,7 @@ export const Screen3List: React.FC = () => {
                         onWheel={(e) => e.preventDefault()}
                       />
                       <div className="absolute left-0 right-0 top-16 z-50 w-full max-h-[195px] overflow-y-auto overscroll-contain bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
-                        {(['USD', 'JPY', 'KRW', 'EUR', 'CNY'] as const).map((curr) => {
+                        {Array.from(new Set([...Object.keys(CURRENCY_INFO), newItemCurrency])).map((curr) => {
                           const isSelected = curr === newItemCurrency;
                           return (
                             <button
@@ -3086,7 +3137,7 @@ export const Screen3List: React.FC = () => {
                         onWheel={(e) => e.preventDefault()}
                       />
                       <div className="absolute left-0 right-0 top-16 z-50 w-full max-h-[195px] overflow-y-auto overscroll-contain bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
-                        {(['USD', 'JPY', 'KRW', 'EUR', 'CNY'] as const).map((curr) => {
+                        {Array.from(new Set([...Object.keys(CURRENCY_INFO), editCurrency])).map((curr) => {
                           const isSelected = curr === editCurrency;
                           return (
                             <button
@@ -3282,6 +3333,46 @@ export const Screen3List: React.FC = () => {
             <span className="text-sm font-bold text-gray-900 dark:text-white">
               {directAnalyzeStatus}
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* 영수증 삭제 확인 인앱 모달 (브라우저 confirm 대체) */}
+      {receiptIdToDelete && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain"
+          onClick={() => setReceiptIdToDelete(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-xs p-5 text-center shadow-2xl border border-gray-100 dark:border-gray-700 animate-in fade-in zoom-in-95 space-y-4"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-500 flex items-center justify-center mx-auto">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-bold text-gray-900 dark:text-white leading-relaxed break-keep">
+              이 영수증을 삭제하시겠습니까?
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setReceiptIdToDelete(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-bold text-xs transition-colors"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteReceipt(receiptIdToDelete);
+                  setReceiptIdToDelete(null);
+                  setSelectedReceiptItemsPopup(null);
+                }}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition-colors"
+              >
+                확인
+              </button>
+            </div>
           </div>
         </div>
       )}
